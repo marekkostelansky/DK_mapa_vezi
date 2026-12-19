@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#5a3612">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>SK106 – mapa strážnych veží</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{--wood:#5a3612;--wood2:#7d4a1b;--paper:#f4e4bc;--paper2:#ead2a0;--ink:#2f1f0b;--line:#c1a264;--acc:#8b2d05;--ok:#2e7d32;--btn:56px;--sheet:46vh}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#3e5b1e;color:var(--ink);font:15px/1.35 Verdana,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overscroll-behavior:none}
+#map{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;touch-action:none;display:block}
+.fab{position:fixed;z-index:20;display:flex;flex-direction:column;gap:10px;right:calc(10px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));transition:bottom .22s ease}
+body:not(.sheetClosed) .fab{bottom:calc(var(--sheet) + 10px)}
+body:not(.sheetClosed) .fab .opt{display:none}
+body.sheetFull .fab{display:none}
+@media (max-height:520px){:root{--btn:44px}.fab{gap:6px;flex-wrap:wrap-reverse;max-height:calc(100vh - var(--hdrH,110px) - 24px);align-content:flex-end}
+  #hdr{padding-top:calc(3px + env(safe-area-inset-top));padding-bottom:3px}#hdr .tb button{width:40px;height:40px}#coordBar input{height:36px}
+  #info{min-height:0;padding:2px 8px 3px}#info .t1,#info .t2,#info .t3{display:inline;font-size:13px}#info .t2::before,#info .t3::before{content:" · "}}
+.fab button,.tb button{width:var(--btn);height:var(--btn);border-radius:14px;border:2px solid var(--wood);background:linear-gradient(#f9ecc8,#e2c68b);color:var(--wood);font-size:24px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.45);padding:0;display:flex;align-items:center;justify-content:center}
+.fab button.on,.tb button.on{background:linear-gradient(#a0521d,#6b3710);color:#ffe9b5}
+#topbar{position:fixed;z-index:25;left:0;right:0;top:0;display:flex;flex-direction:column;pointer-events:none}
+#hdr{pointer-events:auto;background:#3b2613;padding:calc(6px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 6px calc(8px + env(safe-area-inset-left));display:flex;align-items:center;gap:8px;box-shadow:0 2px 4px rgba(0,0,0,.5)}
+#hdr .tb button{width:46px;height:46px;border-radius:10px;font-size:20px}
+#bMode{background:linear-gradient(#5a3a1c,#3b2613)!important;border-color:#8a6a3a!important}
+#bMode svg{width:38px;height:30px}
+#coordBar{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;color:#fff;font:600 19px system-ui,Roboto,sans-serif;white-space:nowrap}
+#coordBar input{width:74px;height:42px;border-radius:9px;border:1px solid #c9b48a;background:#fff;color:#222;font:500 20px system-ui,Roboto,sans-serif;text-align:center;padding:0}
+#info{pointer-events:auto;background:rgba(30,30,30,.72);color:#fff;text-align:center;padding:4px 10px 6px;font:14px/1.35 system-ui,Roboto,sans-serif;min-height:40px;text-shadow:0 1px 2px #000}
+#info .t1{font-size:14px;opacity:.95}
+#info .t2{font-size:18px;font-weight:600}
+#info .t3{font-size:14px}
+#info .t3 b{padding:0 6px;border-radius:6px;color:#fff}
+#searchWrap{position:relative;display:none;margin:6px 8px 0;pointer-events:auto}
+#searchWrap.open{display:block}
+#q{width:100%;height:48px;border-radius:12px;border:2px solid var(--wood);background:var(--paper);padding:0 44px 0 12px;font-size:16px;color:var(--ink);box-shadow:0 2px 6px rgba(0,0,0,.4)}
+#qClear{position:absolute;right:4px;top:4px;width:40px;height:40px;border:0;background:none;font-size:22px;color:var(--wood)}
+#sugg{position:absolute;left:0;right:0;top:52px;background:var(--paper);border:2px solid var(--wood);border-radius:12px;overflow:hidden;display:none;box-shadow:0 4px 12px rgba(0,0,0,.5);max-height:60vh;overflow-y:auto}
+#sugg div{padding:12px;border-bottom:1px solid var(--line);font-size:15px}
+#sugg div:active{background:var(--paper2)}
+#sugg small{color:#6d5530}
+#status{position:fixed;z-index:15;left:calc(8px + env(safe-area-inset-left));top:calc(var(--hdrH,130px) + 6px);background:rgba(244,228,188,.92);border:1px solid var(--wood);border-radius:8px;padding:3px 8px;font-size:12px;max-width:70vw;pointer-events:none}
+#hint{position:fixed;z-index:30;left:50%;transform:translateX(-50%);top:calc(var(--hdrH,130px) + 36px);background:var(--acc);color:#fff;padding:10px 16px;border-radius:12px;font-weight:700;display:none;box-shadow:0 2px 8px rgba(0,0,0,.5);text-align:center}
+#sheet{position:fixed;z-index:22;left:0;right:0;bottom:0;height:var(--sheet);background:var(--paper);border-top:3px solid var(--wood);border-radius:16px 16px 0 0;box-shadow:0 -3px 12px rgba(0,0,0,.45);display:flex;flex-direction:column;transition:transform .22s ease;padding-bottom:env(safe-area-inset-bottom)}
+#sheet.closed{transform:translateY(calc(100% - 0px))}
+#sheet.full{--sheet:88vh}
+#grab{height:30px;flex:0 0 30px;display:flex;align-items:center;justify-content:center;touch-action:none}
+#grab i{width:56px;height:6px;border-radius:3px;background:var(--wood2)}
+#tabs{display:flex;overflow-x:auto;flex:0 0 auto;background:var(--wood);scrollbar-width:none}
+#tabs button{flex:1 0 auto;min-width:48px;height:46px;border:0;background:none;color:#f1d9a6;font:700 14px Verdana,sans-serif;padding:0 10px}
+#tabs button.on{background:var(--paper);color:var(--acc)}
+.pane{display:none;overflow-y:auto;padding:12px;flex:1;-webkit-overflow-scrolling:touch}
+.pane.on{display:block}
+h2{margin:0 0 8px;font-size:18px;color:var(--acc)}
+h3{margin:14px 0 6px;font-size:15px;color:var(--acc)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>*{flex:1}
+.btn{min-height:48px;padding:0 14px;border-radius:10px;border:2px solid var(--wood);background:linear-gradient(#a0521d,#6b3710);color:#ffe9b5;font:700 15px Verdana,sans-serif}
+.btn.sec{background:linear-gradient(#fff6dc,#ead2a0);color:var(--wood)}
+.btn.red{background:linear-gradient(#c62828,#8e0000);color:#fff}
+.btn:disabled{opacity:.45}
+input[type=text],input[type=date],input[type=number],input[type=password],select,textarea{width:100%;min-height:46px;border:2px solid var(--line);border-radius:10px;background:#fffaf0;padding:6px 10px;font-size:16px;color:var(--ink)}
+textarea{min-height:64px}
+.tog{display:flex;align-items:center;gap:10px;min-height:46px;border-bottom:1px solid var(--line);font-size:15px}
+.tog input{width:26px;height:26px;flex:0 0 26px;accent-color:#8b2d05}
+.tog .sw{width:18px;height:18px;border-radius:4px;flex:0 0 18px;border:1px solid #0006}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:15px}
+.kv b{font-weight:600;color:#6d5530}
+.chip{display:inline-block;padding:2px 8px;border-radius:10px;color:#fff;font-size:13px;font-weight:700}
+.lvlbox{display:flex;align-items:center;gap:8px;margin:8px 0}
+.lvlbox button{width:56px;height:56px;font-size:28px;border-radius:12px;border:2px solid var(--wood);background:linear-gradient(#fff6dc,#ead2a0);color:var(--wood);font-weight:700}
+.lvlbox .v{flex:1;text-align:center;font-size:30px;font-weight:800;color:var(--acc)}
+.lvlbox .v small{display:block;font-size:13px;color:#6d5530;font-weight:400}
+.seg{display:flex;border:2px solid var(--wood);border-radius:10px;overflow:hidden}
+.seg button{flex:1;min-height:46px;border:0;background:#fff6dc;color:var(--wood);font:700 14px Verdana,sans-serif}
+.seg button.on{background:var(--wood2);color:#ffe9b5}
+.warn{background:#ffe0b2;border:2px solid #e65100;border-radius:10px;padding:8px;margin:8px 0;font-size:14px}
+.ok{background:#dcedc8;border:2px solid #558b2f;border-radius:10px;padding:8px;margin:8px 0;font-size:14px}
+details{border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin:10px 0;background:#fbf1d6}
+summary{font-weight:700;color:var(--acc);min-height:40px;display:flex;align-items:center}
+.ev{font-size:13px;margin:3px 0;padding-left:8px;border-left:3px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}
+tr.click{cursor:pointer}
+#chart{width:100%;height:200px;background:#fffaf0;border:1px solid var(--line);border-radius:8px;touch-action:pan-y}
+.muted{color:#6d5530;font-size:13px}
+a{color:#8b2d05}
+.links{display:flex;gap:8px;margin:10px 0}
+.links a{flex:1;text-align:center;line-height:46px;min-height:46px;border-radius:10px;border:2px solid var(--wood);background:#fff6dc;text-decoration:none;font-weight:700}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dip{display:grid;grid-template-columns:1fr 112px 46px;gap:6px;align-items:center;border-bottom:1px solid var(--line);padding:4px 0}
+.dip input[type=color]{width:46px;height:40px;border:1px solid var(--line);border-radius:8px;padding:0;background:none}
+.dip select{min-height:40px;font-size:14px;padding:2px 4px}
+#toast{position:fixed;z-index:40;left:50%;bottom:calc(var(--sheet) + 16px);transform:translateX(-50%);background:#2f1f0b;color:#ffe9b5;padding:10px 16px;border-radius:12px;display:none;font-size:14px;max-width:90vw;text-align:center}
+#loading{position:fixed;inset:0;z-index:50;background:#3e5b1e;color:#ffe9b5;display:flex;align-items:center;justify-content:center;flex-direction:column;font:700 18px Verdana,sans-serif;text-align:center;padding:20px}
+/* na šírku: panel vpravo */
+@media (orientation:landscape) and (min-width:600px){
+  #sheet{left:auto;top:0;width:min(400px,46vw);height:100%;border-radius:16px 0 0 16px;border-top:0;border-left:3px solid var(--wood)}
+  #sheet.closed{transform:translateX(100%)}
+  #sheet.full{--sheet:100%}
+  #grab{display:none}
+  #topbar{right:min(400px,46vw)}
+  body.sheetClosed #topbar{right:0}
+  .fab,body:not(.sheetClosed) .fab{right:calc(min(400px,46vw) + 10px);bottom:calc(12px + env(safe-area-inset-bottom))}
+  body:not(.sheetClosed) .fab .opt,body.sheetFull .fab{display:flex}
+  body.sheetClosed .fab{right:calc(10px + env(safe-area-inset-right))}
+  #toast{bottom:20px}
+}
+</style>
+</head>
+<body>
+<div id="loading">SK106 – načítavam mapu…<br><small id="loadMsg"></small></div>
+<canvas id="map"></canvas>
+<div id="topbar">
+ <div id="hdr">
+  <div class="tb"><button id="bMode" aria-label="Prepnúť mapu: štvorčeky / detail"></button></div>
+  <div id="coordBar"><span id="kLbl">K55</span> X:<input id="inX" type="text" inputmode="numeric" maxlength="3" aria-label="X"> Y:<input id="inY" type="text" inputmode="numeric" maxlength="3" aria-label="Y"></div>
+  <div class="tb"><button id="bMenu" aria-label="Menu">☰</button></div>
+ </div>
+ <div id="info"></div>
+ <div id="searchWrap"><input id="q" type="text" placeholder="Súradnice, hráč alebo kmeň" autocomplete="off" enterkeyhint="search"><button id="qClear" aria-label="Vymazať">✕</button><div id="sugg"></div></div>
+</div>
+<div id="status"></div>
+<div id="hint"></div>
+<div class="fab" id="fab">
+ <button id="bSearch" aria-label="Hľadať hráča alebo kmeň" title="Hľadať">🔍</button>
+ <button id="bRoute" aria-label="Trasa útoku" title="Trasa útoku">➹</button>
+ <button id="bLayersQuick" class="opt" aria-label="Vrstvy" title="Vrstvy">◧</button>
+ <button id="bHome" class="opt" aria-label="Moje územie">⌂</button>
+ <button id="bIn" aria-label="Priblížiť">+</button>
+ <button id="bOut" aria-label="Oddialiť">−</button>
+ <button id="bFull" class="opt" aria-label="Celá obrazovka">⛶</button>
+</div>
+<div id="toast"></div>
+<div id="sheet" class="closed">
+ <div id="grab"><i></i></div>
+ <div id="tabs">
+  <button data-p="pDetail">Dedina</button>
+  <button data-p="pLayers">Vrstvy</button>
+  <button data-p="pTowers">Veže</button>
+  <button data-p="pOur">Naše</button>
+  <button data-p="pRoute">Trasa</button>
+  <button data-p="pShare">Zdieľať</button>
+  <button data-p="pSet" aria-label="Nastavenia">⚙</button>
+ </div>
+ <div class="pane" id="pDetail"><p class="muted">Ťukni na dedinu na mape.</p></div>
+ <div class="pane" id="pLayers"></div>
+ <div class="pane" id="pTowers"></div>
+ <div class="pane" id="pOur"></div>
+ <div class="pane" id="pRoute"></div>
+ <div class="pane" id="pShare"></div>
+ <div class="pane" id="pSet"></div>
+</div>
+<script id="sk106-data" type="text/plain">__SK106_DATA__</script>
+<script id="sk106-shared" type="application/json">{"version": 1, "updated": null, "towers": {}, "diplo": {}, "our": null}</script>
+<script>
+"use strict";
+const APP_VERSION="2.0";
+const INITIAL_HTML=document.documentElement.outerHTML; // pre export offline mapy (pred úpravami DOM)
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const TZ="Europe/Bratislava";
+const fDT=new Intl.DateTimeFormat("sk-SK",{timeZone:TZ,day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+const fD=new Intl.DateTimeFormat("sk-SK",{timeZone:TZ,day:"2-digit",month:"2-digit"});
+const fmt=t=>t?fDT.format(new Date(t*1000)):"–";
+const toast=(m,ms=2200)=>{const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toast._t);toast._t=setTimeout(()=>t.style.display="none",ms);};
+const todayISO=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);};
+const fmtDur=sec=>{sec=Math.round(sec);const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return `${h}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;};
+
+// ---------------- načítanie dát ----------------
+async function gunzipB64(b64){
+  const bin=atob(b64);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  if(!("DecompressionStream" in window))throw new Error("Prehliadač nepodporuje DecompressionStream – aktualizuj prehliadač.");
+  const s=new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"));return await new Response(s).text();
+}
+let D,SHARED_EMBED,ONLINE=false;
+async function loadAll(){
+  const raw=$("sk106-data").textContent.trim();
+  if(raw&&!raw.startsWith("__SK106")){D=JSON.parse(await gunzipB64(raw));}
+  else{ONLINE=true;$("loadMsg").textContent="sťahujem údaje…";const r=await fetch("data/sk106.json",{cache:"no-cache"});D=await r.json();}
+  const sh=$("sk106-shared").textContent.trim();
+  SHARED_EMBED=(sh&&!sh.startsWith("__SK106"))?JSON.parse(sh):emptyShared();
+  let shared=SHARED_EMBED;
+  if(ONLINE||location.protocol.startsWith("http")){
+    try{const r=await fetch("shared/veze.json?t="+Date.now(),{cache:"no-store"});if(r.ok){const j=await r.json();if(j&&j.towers)shared=j;}}catch(e){}
+  }
+  return shared;
+}
+function emptyShared(){return {version:1,updated:null,towers:{},diplo:{},our:null};}
+
+// ---------------- stav ----------------
+const LS_LOCAL="sk106v2_local",LS_UI="sk106v2_ui",LS_ADMIN="sk106v2_admin",LS_DRAFT="sk106v2_shared_draft";
+let SH,LOC,UI,ADM,DRAFT;
+function loadLS(k,d){try{const v=JSON.parse(localStorage.getItem(k)||"null");return v??d;}catch(e){return d;}}
+function saveLS(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){toast("Ukladanie zlyhalo (plné úložisko?)");}}
+const saveLocal=()=>saveLS(LS_LOCAL,LOC),saveUI=()=>saveLS(LS_UI,UI),saveDraft=()=>saveLS(LS_DRAFT,DRAFT);
+// editovaná vrstva: bežný hráč = LOC, administrátor v režime "spoločné" = DRAFT
+const editLayer=()=>(ADM.enabled&&UI.editShared)?DRAFT:LOC;
+
+// ---------------- dáta mapy ----------------
+let PLVC=new Map(),V,N,XY,PL,AN,CAT,RANGE,PID2IDX,ALLY,TAG2ALLY,MY_PIDX=-1;
+function prepare(){
+  const v=D.v;N=v.length/5;V={id:new Int32Array(N),x:new Int16Array(N),y:new Int16Array(N),pts:new Int32Array(N),p:new Int32Array(N),name:D.vn};
+  XY=new Map();const ID2I=new Map();
+  for(let i=0;i<N;i++){V.id[i]=v[i*5];V.x[i]=v[i*5+1];V.y[i]=v[i*5+2];V.pts[i]=v[i*5+3];V.p[i]=v[i*5+4];XY.set(V.x[i]*1000+V.y[i],i);ID2I.set(V.id[i],i);}
+  V.byId=ID2I;PL=D.players;PLVC=new Map();PID2IDX=new Map(PL.map((p,i)=>[p[0],i]));ALLY=D.allies;
+  TAG2ALLY=new Map();for(const a in ALLY)TAG2ALLY.set(ALLY[a][1].toLowerCase(),+a);
+  AN=D.an;CAT=D.meta.cats;RANGE=D.meta.wtRange;
+  for(const k in AN){const a=AN[k];if(a.h&&a.h.length&&!a._u){a.h=unpackH(a.h);a._u=1;}}
+  MY_PIDX=PL.findIndex(p=>p[1]===(UI.myPlayer||D.meta.myPlayer));
+}
+function unpackH(h){const o=[];let t=h[0],p=h[1];o.push([t,p]);for(let k=2;k<h.length;k+=2){t+=h[k]*60;p+=h[k+1];o.push([t,p]);}return o;}
+const allyOfI=i=>V.p[i]<0?0:PL[V.p[i]][2];
+const plName=i=>V.p[i]<0?"barbarská dedina":PL[V.p[i]][1];
+const allyName=a=>a&&ALLY[a]?ALLY[a][0]:"bez kmeňa";
+const allyTag=a=>a&&ALLY[a]?ALLY[a][1]:"–";
+const coord=i=>`${V.x[i]}|${V.y[i]}`;
+
+// diplomacia
+const GROUPS={my:["Moje dediny","#9fd4ff"],our:["Náš kmeň","#1438e6"],ally:["Spojenci","#00a2ee"],sycaci:["Syčáci","#f00000"],burina:["Burina","#a00000"],enemy:["Ostatní nepriatelia","#ff6060"],neutral:["Ostatní hráči","#8a5a2b"],barb:["Barbari","#969696"]};
+function diploOf(a){if(!a)return "neutral";const l=(LOC.diplo||{})[a],s=(SH.diplo||{})[a];return (l&&l.group)||(s&&s.group)||D.defaultDiplo[a]||"neutral";}
+function colorOfAlly(a){const l=(LOC.diplo||{})[a],s=(SH.diplo||{})[a];return (l&&l.color)||(s&&s.color)||(UI.groupColors||{})[diploOf(a)]||GROUPS[diploOf(a)][1];}
+function groupColor(g){return (UI.groupColors||{})[g]||GROUPS[g][1];}
+let VCOL;
+function computeColors(){VCOL=new Array(N);const cache={};const myC=groupColor("my");for(let i=0;i<N;i++){if(V.p[i]<0){VCOL[i]=groupColor("barb");continue;}if(V.p[i]===MY_PIDX){VCOL[i]=myC;continue;}const a=allyOfI(i);if(!(a in cache))cache[a]=a?colorOfAlly(a):groupColor("neutral");VCOL[i]=cache[a];}}
+
+// ---------------- veže ----------------
+// manuálny záznam: {lvl: null|0..20, st:"c"|"e", note, ver:"YYYY-MM-DD", own: id vlastníka pri overení, ts}
+function manualOf(vid){const l=LOC.towers[vid];if(l)return {...l,src:"local"};const s=(ADM.enabled&&UI.editShared?DRAFT:SH).towers[vid];if(s)return {...s,src:"shared"};return null;}
+function towerOf(i){
+  const vid=V.id[i],a=AN[vid],m=manualOf(vid);
+  if(m&&m.lvl!==null&&m.lvl!==undefined){
+    if(m.lvl===0)return {i,vid,lvl:0,cat:m.st==="c"?0:7,manual:m,auto:a};
+    return {i,vid,lvl:m.lvl,cat:m.st==="c"?0:6,manual:m,auto:a,r:RANGE[m.lvl-1]};
+  }
+  if(a&&a.l)return {i,vid,lvl:a.l,cat:a.c,manual:m,auto:a,r:RANGE[a.l-1]};
+  return null;
+}
+let TOWERS=[];
+function rebuildTowers(){
+  const ids=new Set();for(const k in AN)if(AN[k].l)ids.add(+k);
+  for(const k in LOC.towers)ids.add(+k);for(const k in (ADM.enabled&&UI.editShared?DRAFT:SH).towers)ids.add(+k);
+  const out=[];for(const vid of ids){const i=V.byId.get(vid);if(i===undefined)continue;const t=towerOf(i);if(t&&t.lvl>0)out.push({...t,x:V.x[i]+.5,y:V.y[i]+.5});}
+  TOWERS=out;covDirty=true;
+}
+const CATCOL=["#00a651","#d50000","#ff6d00","#ffc400","#9e9e9e","#bdbdbd","#00b8d4","#555"];
+const CATNAME=i=>i===6?"Manuálny odhad":i===7?"Bez veže (manuálne)":CAT[i];
+function targetP(){if(UI.selPlayer!==null)return UI.selPlayer;if(UI.sel!==null&&UI.sel!==undefined&&V.p[UI.sel]>=0)return V.p[UI.sel];return null;}
+const playerMode=()=>UI.towerMode!=="all";
+function towerCatOk(t){const L=UI.layers,g=diploOf(allyOfI(t.i));
+  if(g==="our"||g==="ally")return !!L.allyTowers;
+  return !((t.cat===0&&!L.c0)||(t.cat===1&&!L.c1)||(t.cat===2&&!L.c2)||(t.cat===3&&!L.c3)||(t.cat===6&&!L.c6));}
+function towerVisible(t){
+  const L=UI.layers;if(!L.towers)return false;
+  if(playerMode()&&V.p[t.i]!==targetP())return false;   // veža odhalí iba útoky na dediny svojho majiteľa
+  if(!towerCatOk(t))return false;
+  if(L.onlyPlayer&&UI.selPlayer!==null&&V.p[t.i]!==UI.selPlayer)return false;
+  if(L.onlyTribe&&UI.selTribe&&allyOfI(t.i)!==UI.selTribe)return false;
+  return true;
+}
+function staleness(i,m){
+  const out=[];if(!m||!m.ver)return out;const vt=Date.parse(m.ver+"T23:59:59")/1000;const a=AN[V.id[i]];
+  if(m.own!==undefined&&m.own!==null&&V.p[i]>=0&&PL[V.p[i]][0]!==m.own)out.push("dedina zmenila vlastníka od overenia");
+  else if(a&&a.cq)for(const c of a.cq)if(c[0]>vt){out.push(`dobytie ${fmt(c[0])} – po overení`);break;}
+  if(a&&a.dr){const d=a.dr.filter(x=>x[0]>vt);if(d.length)out.push(`pokles bodov po overení (${d.map(x=>x[1]).join(", ")} b.) – možné katapulty`);}
+  if(a&&a.lm&&m.lvl!==null)for(const lm of a.lm)if(lm[1]>vt&&lm[0]>m.lvl){out.push(`body naznačujú zvýšenie veže na úr. ${lm[0]} (${fmt(lm[1])})`);break;}
+  const days=(Date.now()/1000-vt)/86400;if(days>14)out.push(`overenie je staré ${Math.floor(days)} dní`);
+  return out;
+}
+
+// ---------------- mapa ----------------
+const cv=$("map"),ctx=cv.getContext("2d",{alpha:false});
+let W=0,H=0,DPR=1,view={cx:520,cy:569,s:7};
+let CX=0,CY=0;   // obrazovková poloha zameriavača = stred viditeľnej časti mapy
+const w2s=(x,y)=>[(x-view.cx)*view.s+CX,(y-view.cy)*view.s+CY];
+const s2w=(px,py)=>[(px-CX)/view.s+view.cx,(py-CY)/view.s+view.cy];
+const LANDSCAPE=matchMedia("(orientation:landscape) and (min-width:600px)");
+function computeCenter(){const hdrH=document.getElementById("hdr").offsetHeight,short=innerHeight<=520;
+  const hb=hdrH+(short?22:64)+(document.getElementById("searchWrap").classList.contains("open")?54:0);   // pevná rezerva pre info panel – mapa pri posúvaní neposkakuje
+  document.documentElement.style.setProperty("--hdrH",hb+"px");
+  const sh=document.getElementById("sheet"),open=!sh.classList.contains("closed");let right=W,bottom=H;
+  if(open){if(LANDSCAPE.matches)right=W-sh.offsetWidth;else bottom=H-sh.offsetHeight;}
+  CX=right/2;CY=(hb+bottom)/2;}
+function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);cv.style.width=W+"px";cv.style.height=H+"px";computeCenter();redraw();}
+let raf=0;function redraw(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw();});}
+// vrstvy pokrytia (offscreen, 1 px = 1 pole)
+const X0=300,Y0=300,GN=420;let covDirty=true,covCanvas=null,covKey="";
+function PLV(pk){let a=PLVC.get(pk);if(!a){a=[];for(let i=0;i<N;i++)if(V.p[i]===pk)a.push(i);PLVC.set(pk,a);}return a;}
+function buildCoverage(vis){
+  const key=UI.layers.overlap+"|"+UI.layers.uncovered+"|"+vis.length+"|"+vis.reduce((s,t)=>s+t.vid*31+t.lvl,0)+"|"+UI.selTribe+"|"+UI.uncR+"|"+UI.towerMode+"|"+targetP();
+  if(!covDirty&&key===covKey)return;covDirty=false;covKey=key;
+  if(!UI.layers.overlap&&!UI.layers.uncovered){covCanvas=null;return;}
+  const g=new Uint8Array(GN*GN);
+  for(const t of vis){const r=t.r,r2=r*r;for(let y=Math.floor(t.y-r);y<=Math.ceil(t.y+r);y++)for(let x=Math.floor(t.x-r);x<=Math.ceil(t.x+r);x++){const dx=x+.5-t.x,dy=y+.5-t.y;if(dx*dx+dy*dy<=r2){const gx=x-X0,gy=y-Y0;if(gx>=0&&gy>=0&&gx<GN&&gy<GN&&g[gy*GN+gx]<250)g[gy*GN+gx]++;}}}
+  const c=document.createElement("canvas");c.width=GN;c.height=GN;const cx=c.getContext("2d"),img=cx.createImageData(GN,GN),d=img.data;
+  if(UI.layers.uncovered){const R=UI.uncR||5,R2=R*R,zone=new Uint8Array(GN*GN);
+    const tp=playerMode()?targetP():null;
+    for(const k of (tp!==null?PLV(tp):Object.keys(AN).map(k=>V.byId.get(+k)))){const i=k;if(i===undefined)continue;if(tp===null){const g2=diploOf(allyOfI(i));if(g2==="our"||g2==="ally"||g2==="neutral")continue;if(UI.selTribe&&allyOfI(i)!==UI.selTribe)continue;}
+      const vx=V.x[i],vy=V.y[i];for(let y=vy-R;y<=vy+R;y++)for(let x=vx-R;x<=vx+R;x++){if((x-vx)**2+(y-vy)**2>R2)continue;const gx=x-X0,gy=y-Y0;if(gx>=0&&gy>=0&&gx<GN&&gy<GN)zone[gy*GN+gx]=1;}}
+    for(let k=0;k<GN*GN;k++)if(zone[k]&&!g[k]){d[k*4]=255;d[k*4+1]=235;d[k*4+2]=59;d[k*4+3]=95;}}
+  if(UI.layers.overlap)for(let k=0;k<GN*GN;k++){const n=g[k];if(n>=2){d[k*4]=255;d[k*4+1]=Math.max(0,170-n*35);d[k*4+2]=0;d[k*4+3]=Math.min(200,70+n*30);}}
+  cx.putImageData(img,0,0);covCanvas=c;
+}
+function draw(){
+  if(!UI||!VCOL)return;
+  const s=view.s;ctx.setTransform(DPR,0,0,DPR,0,0);ctx.imageSmoothingEnabled=false;
+  const DETAIL=isDetail();
+  ctx.imageSmoothingEnabled=DETAIL;ctx.fillStyle=DETAIL?"#1f3b32":"#557a1e";ctx.fillRect(0,0,W,H);
+  const [wx0,wy0]=s2w(0,0),[wx1,wy1]=s2w(W,H);
+  if(DETAIL)drawTerrainDetail(wx0,wy0,wx1,wy1);
+  else{ // terén minimapy: predpočítaný obrázok 1 px = 1 pole, zväčšený bez vyhladzovania
+    const T=terrainImg();const [px,py]=w2s(X0,Y0);ctx.drawImage(T,px,py,GN*s,GN*s);
+    if(s>=4){ctx.strokeStyle="rgba(30,50,10,.35)";ctx.lineWidth=1;ctx.beginPath();
+      for(let x=Math.floor(wx0);x<=wx1+1;x++){const p=Math.round(w2s(x,0)[0])+.5;ctx.moveTo(p,0);ctx.lineTo(p,H);}
+      for(let y=Math.floor(wy0);y<=wy1+1;y++){const p=Math.round(w2s(0,y)[1])+.5;ctx.moveTo(0,p);ctx.lineTo(W,p);}ctx.stroke();}}
+  // kontinenty
+  ctx.strokeStyle="rgba(0,0,0,.5)";ctx.lineWidth=1.5;ctx.beginPath();
+  for(let x=Math.ceil(wx0/100)*100;x<=wx1;x+=100){const p=w2s(x,0)[0];ctx.moveTo(p,0);ctx.lineTo(p,H);}
+  for(let y=Math.ceil(wy0/100)*100;y<=wy1;y+=100){const p=w2s(0,y)[1];ctx.moveTo(0,p);ctx.lineTo(W,p);}ctx.stroke();
+  if(s<14){ctx.fillStyle="rgba(255,255,255,.5)";ctx.font="bold 13px Verdana";for(let x=Math.floor(wx0/100)*100;x<=wx1;x+=100)for(let y=Math.floor(wy0/100)*100;y<=wy1;y+=100){const [px,py]=w2s(x,y);ctx.fillText("K"+Math.floor(y/100)+Math.floor(x/100),px+5,py+16);}}
+  const vis=UI.layers.towers?TOWERS.filter(towerVisible):[];
+  buildCoverage(vis);
+  if(covCanvas){const [px,py]=w2s(X0,Y0);ctx.drawImage(covCanvas,px,py,GN*s,GN*s);}
+  // dediny
+  const pad=s>=4?Math.max(1,s*.12):0,sz=Math.max(1.2,s-2*pad),selP=UI.selPlayer,selT=UI.selTribe;
+  for(let i=0;i<N;i++){const x=V.x[i],y=V.y[i];if(x+1<wx0||x>wx1||y+1<wy0||y>wy1)continue;
+    const px=(x-view.cx)*s+CX,py=(y-view.cy)*s+CY;
+    ctx.globalAlpha=(selT&&allyOfI(i)!==selT)||(UI.layers.onlyPlayer&&selP!==null&&V.p[i]!==selP)?.35:1;
+    if(DETAIL)drawVillage(i,px,py,s);else{ctx.fillStyle=VCOL[i];ctx.fillRect(px+pad,py+pad,sz,sz);}}
+  ctx.globalAlpha=1;
+  if(selP!==null){ctx.strokeStyle="#fff";ctx.lineWidth=Math.max(1.5,s*.16);for(let i=0;i<N;i++)if(V.p[i]===selP){const [px,py]=w2s(V.x[i],V.y[i]);if(px<-s||py<-s||px>W||py>H)continue;ctx.strokeRect(px+pad-1,py+pad-1,sz+2,sz+2);}}
+  // dosahy veží
+  const drawT=(x,y,r,col,fillA,dash,lvl,shape)=>{const [px,py]=w2s(x,y);
+    if(UI.layers.ranges&&r){ctx.beginPath();ctx.arc(px,py,r*s,0,6.2832);ctx.globalAlpha=isDetail()?fillA*.4:fillA;ctx.fillStyle=col;ctx.fill();ctx.globalAlpha=1;ctx.setLineDash(dash||[]);ctx.strokeStyle=col;ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);}
+    const k=Math.max(6,Math.min(14,s*.75));
+    ctx.beginPath();ctx.moveTo(px,py-k);ctx.lineTo(px+k*.8,py+k*.6);ctx.lineTo(px-k*.8,py+k*.6);ctx.closePath();ctx.fillStyle=col;ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle="#000";ctx.stroke();
+    if(s>=5&&lvl!==undefined){ctx.font=`bold ${Math.round(Math.max(11,Math.min(16,s*.9)))}px Verdana`;ctx.lineWidth=3;ctx.strokeStyle="#000";const tx=px+k*.9,ty=py-k*.4;ctx.strokeText(lvl,tx,ty);ctx.fillStyle="#fff";ctx.fillText(lvl,tx,ty);}
+  };
+  for(const t of vis){const col=CATCOL[t.cat];drawT(t.x,t.y,t.r,col,t.cat===0?.16:.10,t.cat===0?null:[7,5],t.lvl);}
+  // manuálne 0 = bez veže
+  if(UI.layers.towers&&s>=5)for(const [vid,m] of manualEntries())if(m.lvl===0){const i=V.byId.get(+vid);if(i===undefined)continue;const [px,py]=w2s(V.x[i]+.5,V.y[i]+.5);ctx.strokeStyle="#000";ctx.lineWidth=2;ctx.beginPath();ctx.arc(px,py,Math.max(5,s*.45),0,6.3);ctx.stroke();ctx.beginPath();ctx.moveTo(px-s*.3,py+s*.3);ctx.lineTo(px+s*.3,py-s*.3);ctx.stroke();}
+  // vybraný hráč – všetky jeho veže
+  if(selP!==null&&UI.layers.playerTowers)for(const t of TOWERS)if(V.p[t.i]===selP&&!vis.includes(t))drawT(t.x,t.y,t.r,"#ffffff",.12,[4,4],t.lvl);
+  // naše veže
+  if(UI.layers.ourTowers)for(const t of ourTowers())if(t.level>0)drawT(t.x+.5,t.y+.5,RANGE[t.level-1],t.planned?"#4fc3f7":"#1a3cff",.13,t.planned?[6,4]:null,t.level);
+  // výber
+  if(UI.sel!==null){const [px,py]=w2s(V.x[UI.sel],V.y[UI.sel]);ctx.strokeStyle="#ffff00";ctx.lineWidth=3;ctx.strokeRect(px-2,py-2,s+4,s+4);
+    const t=TOWERS.find(t=>t.i===UI.sel);if(t&&!vis.includes(t))drawT(t.x,t.y,t.r,"#ffffff",.15,null,t.lvl);}
+  // trasa
+  if(ROUTE.a!==null){const [ax,ay]=w2s(V.x[ROUTE.a]+.5,V.y[ROUTE.a]+.5);
+    if(ROUTE.b!==null){const [bx,by]=w2s(V.x[ROUTE.b]+.5,V.y[ROUTE.b]+.5);ctx.strokeStyle="#fff";ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();ctx.strokeStyle="#111";ctx.lineWidth=2;ctx.stroke();
+      for(const h of ROUTE.hits){const [p1x,p1y]=w2s(...h.p1),[p2x,p2y]=w2s(...h.p2);ctx.strokeStyle=h.conf?"#00e676":"#ff1744";ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(p1x,p1y);ctx.lineTo(p2x,p2y);ctx.stroke();}
+      if(ROUTE.det){for(const [k,col] of [["c","#00e676"],["e","#ff1744"]]){const d=ROUTE.det[k];if(!d)continue;const [px,py]=w2s(...d.p);ctx.fillStyle=col;ctx.strokeStyle="#000";ctx.lineWidth=2;ctx.beginPath();ctx.arc(px,py,9,0,6.3);ctx.fill();ctx.stroke();}}
+      ctx.fillStyle="#000";ctx.beginPath();ctx.arc(bx,by,7,0,6.3);ctx.fill();}
+    ctx.fillStyle="#fff";ctx.strokeStyle="#000";ctx.lineWidth=2;ctx.beginPath();ctx.arc(ax,ay,7,0,6.3);ctx.fill();ctx.stroke();}
+  // zameriavač (červená bodka) – informácie o dedine pod ním sú hore v paneli
+  ctx.fillStyle="#e00000";ctx.strokeStyle="rgba(255,255,255,.85)";ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(CX,CY,Math.max(4,Math.min(7,s*.12)),0,6.3);ctx.fill();ctx.stroke();
+  updateInfo();
+}
+const DETAIL_MIN=18;   // pod touto veľkosťou poľa sa aj v detailnom režime kreslia štvorčeky
+const isDetail=()=>!!(UI&&UI.detail)&&view.s>=DETAIL_MIN;
+const hsh=(x,y)=>{let h=(x*374761393+y*668265263)|0;h=Math.imul(h^(h>>>13),1274126177);return (h^(h>>>16))>>>0;};
+const rnd01=(x,y)=>hsh(x,y)/4294967296;
+function vnoise(x,y,seed){const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+  const a=rnd01(xi+seed,yi),b=rnd01(xi+1+seed,yi),c=rnd01(xi+seed,yi+1),d=rnd01(xi+1+seed,yi+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;}
+// mapy terénu 1 hodnota = 1 pole (počítané raz)
+let TF=null;
+function terrainFields(){if(TF)return TF;const n=GN*GN,forest=new Float32Array(n),hill=new Float32Array(n),lake=new Float32Array(n);
+  for(let y=0;y<GN;y++)for(let x=0;x<GN;x++){const k=y*GN+x,X=x+X0,Y=y+Y0;
+    forest[k]=vnoise(X/4.5,Y/4.5,11)*.7+vnoise(X/1.7,Y/1.7,23)*.3;
+    hill[k]=vnoise(X/6,Y/6,57)*.75+vnoise(X/2,Y/2,71)*.25;
+    lake[k]=vnoise(X/9,Y/9,97);}
+  return TF={forest,hill,lake};}
+const tfAt=(arr,x,y)=>{const gx=x-X0,gy=y-Y0;return gx>=0&&gy>=0&&gx<GN&&gy<GN?arr[gy*GN+gx]:0;};
+let TERR=null,TERRD=null,GRAIN=null;
+function terrainImg(){ // minimapa: jemné škvrny dvoch odtieňov zelenej
+  if(TERR)return TERR;const c=document.createElement("canvas");c.width=GN;c.height=GN;const x2=c.getContext("2d"),im=x2.createImageData(GN,GN),d=im.data;
+  for(let y=0;y<GN;y++)for(let x=0;x<GN;x++){const h=hsh(Math.floor((x+X0)/3),Math.floor((y+Y0)/3))%5,h2=hsh(x+X0,y+Y0)%7,k=(y*GN+x)*4;
+    const c0=h<2?[79,114,25]:[86,122,30],v=h2===0?-4:h2===1?3:0;d[k]=c0[0]+v;d[k+1]=c0[1]+v;d[k+2]=c0[2]+v;d[k+3]=255;}
+  x2.putImageData(im,0,0);TERR=c;return c;}
+function terrainDetailImg(){ // detail: plynulé prechody tmavej trávy (zväčšuje sa s vyhladzovaním)
+  if(TERRD)return TERRD;const c=document.createElement("canvas");c.width=GN;c.height=GN;const x2=c.getContext("2d"),im=x2.createImageData(GN,GN),d=im.data;
+  for(let y=0;y<GN;y++)for(let x=0;x<GN;x++){const X=x+X0,Y=y+Y0,n=vnoise(X/7,Y/7,5)*.65+vnoise(X/2.3,Y/2.3,9)*.35,k=(y*GN+x)*4;
+    d[k]=24+n*16;d[k+1]=50+n*24;d[k+2]=42+n*16;d[k+3]=255;}
+  x2.putImageData(im,0,0);TERRD=c;return c;}
+function grainPattern(){ // jemná zrnitosť trávy
+  if(GRAIN)return GRAIN;const c=document.createElement("canvas");c.width=c.height=128;const g=c.getContext("2d"),im=g.createImageData(128,128),d=im.data;
+  for(let k=0;k<128*128;k++){const r=hsh(k,77)%100,v=r<8?255:r<20?0:-1;if(v>=0){d[k*4]=v?120:0;d[k*4+1]=v?170:0;d[k*4+2]=v?120:0;d[k*4+3]=v?14:30;}}
+  g.putImageData(im,0,0);for(let k=0;k<70;k++){const x=hsh(k,5)%128,y=hsh(k,6)%128;g.strokeStyle=k&1?"rgba(90,140,100,.18)":"rgba(0,0,0,.18)";g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(x+(hsh(k,7)%3)-1,y-3);g.stroke();}
+  GRAIN=ctx.createPattern(c,"repeat");return GRAIN;}
+// ----- sprity (vykreslené raz pre danú veľkosť, potom len kopírované) -----
+const SPR=new Map();
+function sprite(key,S,scale,fn){const k=key+"|"+S+"|"+DPR;let c=SPR.get(k);
+  if(!c){if(SPR.size>900)SPR.clear();c=document.createElement("canvas");c.width=c.height=Math.ceil(S*scale*DPR);const g=c.getContext("2d");g.scale(DPR,DPR);fn(g,S);SPR.set(k,c);}return c;}
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function hexPath(g,cx,cy,rx,ry){g.beginPath();for(let k=0;k<6;k++){const a=Math.PI/3*k;const X=cx+rx*Math.cos(a),Y=cy+ry*Math.sin(a);k?g.lineTo(X,Y):g.moveTo(X,Y);}g.closePath();}
+function house(g,x,y,w,u,o){ // dom s hrazdenými stenami, sedlovou strechou a oknom
+  const h=w*.62,rh=w*.55;
+  g.fillStyle="rgba(0,0,0,.35)";g.beginPath();g.ellipse(x+w*.12,y+h*.12,w*.62,h*.32,0,0,6.3);g.fill();
+  const wg=g.createLinearGradient(x-w/2,0,x+w/2,0);wg.addColorStop(0,o.wall1);wg.addColorStop(1,o.wall2);g.fillStyle=wg;g.fillRect(x-w/2,y-h,w,h);
+  g.strokeStyle="rgba(40,28,18,.75)";g.lineWidth=Math.max(.6,u*.45);g.strokeRect(x-w/2,y-h,w,h);
+  if(w>6*u){g.beginPath();g.moveTo(x-w/2,y-h*.5);g.lineTo(x+w/2,y-h*.5);g.moveTo(x-w*.15,y-h);g.lineTo(x-w*.15,y);g.stroke();}
+  const rg=g.createLinearGradient(0,y-h-rh,0,y-h);rg.addColorStop(0,o.roof1);rg.addColorStop(1,o.roof2);g.fillStyle=rg;
+  g.beginPath();g.moveTo(x-w/2-w*.1,y-h+u*.3);g.lineTo(x-w*.28,y-h-rh);g.lineTo(x+w*.28,y-h-rh);g.lineTo(x+w/2+w*.1,y-h+u*.3);g.closePath();g.fill();
+  g.strokeStyle="rgba(0,0,0,.5)";g.lineWidth=Math.max(.5,u*.35);g.stroke();
+  g.strokeStyle="rgba(255,255,255,.22)";g.beginPath();g.moveTo(x-w*.28,y-h-rh);g.lineTo(x+w*.28,y-h-rh);g.stroke();
+  if(o.lit){g.fillStyle="#ffd877";g.shadowColor="#ffcc55";g.shadowBlur=u*2.5;g.fillRect(x+w*.08,y-h*.82,w*.18,h*.28);g.shadowBlur=0;}
+  g.fillStyle="#2a1d12";g.fillRect(x-w*.38,y-h*.55,w*.16,h*.55);}
+function tower(g,x,y,r,u,o){ // okrúhla nárožná veža s kužeľovou strechou
+  g.fillStyle="rgba(0,0,0,.35)";g.beginPath();g.ellipse(x+r*.3,y+r*.25,r*1.05,r*.5,0,0,6.3);g.fill();
+  const tg=g.createLinearGradient(x-r,0,x+r,0);tg.addColorStop(0,o.stone1);tg.addColorStop(1,o.stone2);g.fillStyle=tg;g.fillRect(x-r,y-r*1.7,r*2,r*1.7);
+  g.beginPath();g.ellipse(x,y,r,r*.45,0,0,Math.PI);g.fill();
+  const cg=g.createLinearGradient(x-r,0,x+r,0);cg.addColorStop(0,o.cone1);cg.addColorStop(1,o.cone2);g.fillStyle=cg;
+  g.beginPath();g.moveTo(x-r*1.15,y-r*1.7);g.lineTo(x,y-r*3.4);g.lineTo(x+r*1.15,y-r*1.7);g.closePath();g.fill();g.strokeStyle="rgba(0,0,0,.45)";g.lineWidth=u*.4;g.stroke();
+  if(o.lit){g.fillStyle="#ffd877";g.fillRect(x-r*.18,y-r*1.25,r*.36,r*.4);}}
+function villageSprite(tier,variant,barb,S){
+  return sprite(`v${tier}${variant}${barb?1:0}`,S,1,(g,S)=>{
+    const u=S/100,R=mulberry(variant*977+tier*131+(barb?7:0)+1),cx=50*u,cy=58*u;
+    const rx=[28,34,39,42,44][tier]*u,ry=rx*.6;
+    const C=barb?{wall1:"#77736a",wall2:"#55524b",roof1:"#4a4640",roof2:"#2f2c28",stone1:"#7a7c78",stone2:"#4c4e4b",cone1:"#55524c",cone2:"#2e2c29",lit:false,ground1:"#45443a",ground2:"#2f2f28"}
+                :{wall1:"#c9bea4",wall2:"#8f8574",roof1:["#5c6880","#6e4b38","#6b3a33","#4f5b70"][variant],roof2:["#2f3648","#3e2a1f","#3b1f1b","#2b3242"][variant],stone1:"#c5cbd1",stone2:"#7d848c",cone1:"#5d6a86",cone2:"#2c3446",lit:true,ground1:"#5d5541",ground2:"#3d382b"};
+    if(tier>=4&&!barb){const gl=g.createRadialGradient(cx,cy,rx*.4,cx,cy,rx*1.25);gl.addColorStop(0,"rgba(255,245,215,.16)");gl.addColorStop(1,"rgba(255,245,215,0)");g.fillStyle=gl;g.fillRect(0,0,S,S);}
+    // tieň a priekopa
+    g.fillStyle="rgba(0,0,0,.4)";hexPath(g,cx+2*u,cy+4*u,rx*1.04,ry*1.04);g.fill();
+    if(tier>=4){hexPath(g,cx,cy+u,rx*1.13,ry*1.16);g.lineWidth=4*u;g.strokeStyle=barb?"#2b3d48":"#24506e";g.stroke();g.lineWidth=1.2*u;g.strokeStyle=barb?"#4d6470":"#5f9fca";g.stroke();}
+    // nádvorie
+    const gg=g.createLinearGradient(0,cy-ry,0,cy+ry);gg.addColorStop(0,C.ground1);gg.addColorStop(1,C.ground2);g.fillStyle=gg;hexPath(g,cx,cy,rx,ry);g.fill();
+    g.save();hexPath(g,cx,cy,rx,ry);g.clip();for(let k=0;k<14;k++){g.fillStyle=k&1?"rgba(255,255,255,.05)":"rgba(0,0,0,.12)";g.beginPath();g.ellipse(cx+(R()*2-1)*rx,cy+(R()*2-1)*ry,3*u+R()*4*u,1.5*u+R()*2*u,0,0,6.3);g.fill();}g.restore();
+    // zadná hradba (za domami)
+    const wallW=[0,2.4,3.4,4.4,5][tier]*u;
+    const backWall=()=>{if(!tier)return;g.save();g.beginPath();g.rect(0,0,S,cy);g.clip();hexPath(g,cx,cy,rx,ry);g.lineWidth=wallW;g.strokeStyle=tier===1?(barb?"#4d4436":"#6b4f2e"):C.stone2;g.stroke();g.restore();};
+    backWall();
+    // hrad (najväčšie dediny)
+    if(tier>=4){const kw=22*u,kh=15*u,kx=cx-kw/2,ky=cy-ry*.25;
+      g.fillStyle="rgba(0,0,0,.35)";g.fillRect(kx+2*u,ky-kh+3*u,kw,kh);
+      const kg=g.createLinearGradient(kx,0,kx+kw,0);kg.addColorStop(0,barb?"#8a8b86":"#eef0f2");kg.addColorStop(1,barb?"#5a5b57":"#a6adb6");g.fillStyle=kg;g.fillRect(kx,ky-kh,kw,kh);
+      g.fillStyle=barb?"#3a3833":"#4b5672";g.beginPath();g.moveTo(kx-1.5*u,ky-kh);g.lineTo(kx+4*u,ky-kh-8*u);g.lineTo(kx+kw-4*u,ky-kh-8*u);g.lineTo(kx+kw+1.5*u,ky-kh);g.closePath();g.fill();
+      for(let k=0;k<4;k++){g.fillStyle=C.lit?"#ffd877":"#222";g.fillRect(kx+3*u+k*5*u,ky-kh*.6,1.8*u,2.6*u);}
+      tower(g,kx,ky,3.4*u,u,C);tower(g,kx+kw,ky,3.4*u,u,C);}
+    // domy (zoradené odzadu dopredu)
+    const nH=[3,5,7,8,7][tier],pts=[];let guard=0;
+    while(pts.length<nH&&guard++<400){const px=cx+(R()*2-1)*rx*.72,py=cy+(R()*2-1)*ry*.62+3*u;
+      if(Math.abs(px-cx)/rx+Math.abs(py-cy)/ry*0.5>0.85)continue;if(tier>=4&&Math.abs(px-cx)<14*u&&py<cy+2*u)continue;
+      if(pts.some(q=>Math.abs(q[0]-px)<9*u&&Math.abs(q[1]-py)<6*u))continue;pts.push([px,py]);}
+    pts.sort((a,b)=>a[1]-b[1]);
+    for(const [px,py] of pts){const w=(9+R()*4+tier*.6)*u;house(g,px,py,w,u,{...C,lit:C.lit&&R()<.55});}
+    // predná hradba + cimburie + veže
+    if(tier){g.save();g.beginPath();g.rect(0,cy,S,S);g.clip();hexPath(g,cx,cy,rx,ry);g.lineWidth=wallW;
+      if(tier===1){g.strokeStyle=barb?"#4d4436":"#6b4f2e";g.stroke();g.setLineDash([u*1.2,u*1.1]);g.lineWidth=wallW*1.25;g.strokeStyle=barb?"#3a3328":"#4a3520";g.stroke();g.setLineDash([]);}
+      else{const sg=g.createLinearGradient(0,cy,0,cy+ry);sg.addColorStop(0,C.stone1);sg.addColorStop(1,C.stone2);g.strokeStyle=sg;g.stroke();g.lineWidth=.8*u;g.strokeStyle="rgba(0,0,0,.5)";hexPath(g,cx,cy,rx+wallW/2,ry+wallW/2);g.stroke();}
+      g.restore();
+      if(tier>=2){g.lineWidth=.8*u;g.strokeStyle="rgba(0,0,0,.35)";hexPath(g,cx,cy,rx-wallW/2,ry-wallW/2);g.stroke();}
+      if(tier>=3){g.fillStyle=C.stone1;for(let k=0;k<6;k++){const a0=Math.PI/3*k,a1=Math.PI/3*(k+1);for(let t=.15;t<1;t+=.22){const X=cx+rx*((1-t)*Math.cos(a0)+t*Math.cos(a1)),Y=cy+ry*((1-t)*Math.sin(a0)+t*Math.sin(a1));g.fillRect(X-u*.9,Y-wallW*.5-u*1.4,u*1.8,u*1.5);}}
+        for(let k=0;k<6;k++){const a=Math.PI/3*k;if(tier===3&&k%2)continue;tower(g,cx+rx*Math.cos(a),cy+ry*Math.sin(a),(tier>=4?3.6:3)*u,u,C);}}
+      // brána
+      g.fillStyle=barb?"#2a241c":"#3a2715";g.fillRect(cx-2.4*u,cy+ry-wallW*.4-3.5*u,4.8*u,4*u);}
+    else{ // osada bez hradby: plot z kolov
+      g.fillStyle=barb?"#3f3a30":"#5b4530";for(let k=0;k<14;k++){const a=k/14*6.283;g.fillRect(cx+rx*1.02*Math.cos(a)-u*.4,cy+ry*1.02*Math.sin(a)-u*1.6,u*.8,u*1.8);}}
+    if(barb){g.fillStyle="rgba(20,30,25,.25)";g.fillRect(0,0,S,S);}
+  });}
+function treeAt(g,x,y,h,u,shade){ // ihličnatý strom v troch poschodiach
+  g.fillStyle="rgba(0,0,0,.35)";g.beginPath();g.ellipse(x+h*.12,y+h*.04,h*.32,h*.1,0,0,6.3);g.fill();
+  g.fillStyle="#2a1f14";g.fillRect(x-h*.04,y-h*.14,h*.08,h*.16);
+  for(let k=0;k<3;k++){const w=h*(.34-.07*k),top=y-h*(.42+.27*k),base=y-h*(.1+.24*k);
+    const tg=g.createLinearGradient(x-w,0,x+w,0);tg.addColorStop(0,shade?"#24493a":"#2d5a45");tg.addColorStop(.55,shade?"#11261d":"#163126");tg.addColorStop(1,"#0b1a13");
+    g.fillStyle=tg;g.beginPath();g.moveTo(x,top);g.lineTo(x+w,base);g.lineTo(x-w,base);g.closePath();g.fill();}}
+function forestSprite(level,variant,S){ // level 0 = jednotlivé stromy, 1 = riedky, 2 = hustý les
+  return sprite(`f${level}${variant}`,S,1.5,(g,S)=>{const u=S/100,R=mulberry(variant*313+level*71+5),n=[2,6,13][level],T=[];
+    for(let k=0;k<n;k++)T.push([S*.25+R()*S,S*.35+R()*S*.95,(level===2?28:22)*u+R()*12*u,R()<.4]);
+    T.sort((a,b)=>a[1]-b[1]);for(const t of T)treeAt(g,t[0],t[1],t[2],u,t[3]);});}
+function hillSprite(variant,S){return sprite(`h${variant}`,S,2.2,(g,S)=>{const R=mulberry(variant*19+3);
+  for(let k=0;k<3;k++){const x=S*(.6+R()*.9),y=S*(.75+R()*.5),rx=S*(.45+R()*.35),ry=rx*.45;
+    const hg=g.createRadialGradient(x-rx*.3,y-ry*.6,rx*.05,x,y,rx);hg.addColorStop(0,"rgba(140,165,160,.42)");hg.addColorStop(.55,"rgba(70,100,95,.28)");hg.addColorStop(1,"rgba(30,55,48,0)");
+    g.fillStyle=hg;g.beginPath();g.ellipse(x,y,rx,ry,0,0,6.3);g.fill();}});}
+function lakeSprite(variant,S){return sprite(`l${variant}`,S,1.6,(g,S)=>{const R=mulberry(variant*41+9),cx=S*.8,cy=S*.8;
+  g.beginPath();for(let k=0;k<=12;k++){const a=k/12*6.283,r=S*(.42+R()*.14);const X=cx+r*Math.cos(a)*1.25,Y=cy+r*Math.sin(a)*.75;k?g.lineTo(X,Y):g.moveTo(X,Y);}g.closePath();
+  const lg=g.createRadialGradient(cx-S*.1,cy-S*.1,S*.05,cx,cy,S*.6);lg.addColorStop(0,"#4a4680");lg.addColorStop(1,"#26244a");g.fillStyle=lg;g.fill();
+  g.lineWidth=S*.03;g.strokeStyle="rgba(130,150,120,.35)";g.stroke();
+  g.strokeStyle="rgba(200,210,255,.18)";g.lineWidth=S*.012;for(let k=0;k<3;k++){g.beginPath();g.ellipse(cx+(R()-.5)*S*.4,cy+(R()-.5)*S*.3,S*.12,S*.03,0,0,3.1);g.stroke();}});}
+const Sq=s=>Math.max(16,Math.min(160,Math.round(s/4)*4));
+function drawTerrainDetail(wx0,wy0,wx1,wy1){
+  const s=view.s,S=Sq(s),TFd=terrainFields();
+  {const [px,py]=w2s(X0,Y0);ctx.drawImage(terrainDetailImg(),px,py,GN*s,GN*s);}
+  {const pat=grainPattern(),[ox,oy]=w2s(0,0);pat.setTransform(new DOMMatrix().translateSelf(((ox%128)+128)%128,((oy%128)+128)%128));ctx.fillStyle=pat;ctx.fillRect(0,0,W,H);}
+  // čiary sektorov (každých 5 polí) a kontinentov
+  ctx.lineWidth=1.2;ctx.strokeStyle="rgba(80,130,80,.28)";ctx.beginPath();
+  for(let x=Math.floor(wx0/5)*5;x<=wx1;x+=5){const p=w2s(x,0)[0];ctx.moveTo(p,0);ctx.lineTo(p,H);}
+  for(let y=Math.floor(wy0/5)*5;y<=wy1;y+=5){const p=w2s(0,y)[1];ctx.moveTo(0,p);ctx.lineTo(W,p);}ctx.stroke();
+  const X1=Math.ceil(wx1)+1,Y1=Math.ceil(wy1)+1;
+  // kopce a jazerá (pod lesmi)
+  for(let y=Math.floor(wy0)-2;y<=Y1;y++)for(let x=Math.floor(wx0)-2;x<=X1;x++){if(XY.has(x*1000+y))continue;const h=hsh(x,y);
+    if(tfAt(TFd.lake,x,y)>.86&&h%5===0&&!XY.has((x+1)*1000+y)){const [px,py]=w2s(x,y);ctx.drawImage(lakeSprite(h%4,S),px-s*.3,py-s*.3,s*1.6,s*1.6);}
+    else if(tfAt(TFd.hill,x,y)>.66&&h%4===0){const [px,py]=w2s(x,y);ctx.drawImage(hillSprite(h%5,S),px-s*.6,py-s*.6,s*2.2,s*2.2);}}
+  // lesy (po riadkoch, aby sa prekrývali správne)
+  for(let y=Math.floor(wy0)-1;y<=Y1;y++)for(let x=Math.floor(wx0)-1;x<=X1;x++){if(XY.has(x*1000+y))continue;
+    const f=tfAt(TFd.forest,x,y),h=hsh(x,y);let lvl=-1;
+    if(f>.62)lvl=2;else if(f>.52)lvl=1;else if(h%9===0)lvl=0;
+    if(lvl<0||(tfAt(TFd.lake,x,y)>.86&&h%5===0))continue;
+    const [px,py]=w2s(x,y);ctx.drawImage(forestSprite(lvl,h%6,S),px-s*.25,py-s*.35,s*1.5,s*1.5);}
+}
+function drawVillage(i,px,py,s){
+  const pts=V.pts[i],barb=V.p[i]<0,tier=pts<300?0:pts<1500?1:pts<4000?2:pts<9000?3:4;
+  ctx.drawImage(villageSprite(tier,V.id[i]&3,barb,Sq(s)),px,py,s,s);
+  if(!barb){const r=Math.max(3.5,s*.065);ctx.fillStyle=VCOL[i];ctx.strokeStyle="rgba(0,0,0,.55)";ctx.lineWidth=1;ctx.beginPath();ctx.arc(px+s*.09,py+s*.11,r,0,6.3);ctx.fill();ctx.stroke();
+    ctx.fillStyle="rgba(255,255,255,.45)";ctx.beginPath();ctx.arc(px+s*.09-r*.3,py+s*.11-r*.3,r*.35,0,6.3);ctx.fill();}
+}
+// prepínač režimu mapy (ikona ako v hre: štvorčeková minimapa / detail)
+const ICON_MINI='<svg viewBox="0 0 38 30"><path d="M19 2 36 15 19 28 2 15Z" fill="#5d8a22" stroke="#e8d9a8" stroke-width="1.5"/><g fill="#f0c800"><rect x="16" y="9" width="3" height="3"/></g><g fill="#2a52e8"><rect x="11" y="14" width="3" height="3"/><rect x="21" y="16" width="3" height="3"/></g><g fill="#e02020"><rect x="22" y="10" width="3" height="3"/><rect x="16" y="19" width="3" height="3"/></g><g fill="#00a2ee"><rect x="26" y="14" width="3" height="3"/></g></svg>';
+const ICON_DET='<svg viewBox="0 0 38 30"><path d="M19 2 36 15 19 28 2 15Z" fill="#1f3b32" stroke="#e8d9a8" stroke-width="1.5"/><path d="M12 17l7-4 7 4-7 4z" fill="#8d8574" stroke="#c5cbd1" stroke-width="1.2"/><path d="M16 15h6v-3l-3-2-3 2z" fill="#4b5672"/><path d="M27 12l2-4 2 4zM8 13l2-4 2 4z" fill="#163126"/></svg>';
+function setModeIcon(){const b=$("bMode");if(!b)return;b.innerHTML=UI&&UI.detail?ICON_MINI:ICON_DET;b.title=UI&&UI.detail?"Prepnúť na štvorčekovú mapu":"Prepnúť na detail dedín";}
+let infoKey="";
+function placeStatus(){const st=$("status"),ib=$("info");if(!st||!ib)return;const r=ib.getBoundingClientRect();st.style.top=((r.height>0?r.bottom:$("topbar").getBoundingClientRect().bottom)+6)+"px";}
+function updateInfo(){
+  const x=Math.floor(view.cx),y=Math.floor(view.cy),k="K"+Math.floor(y/100)+Math.floor(x/100);
+  const ax=document.activeElement;if(ax!==$("inX")&&ax!==$("inY")){$("inX").value=x;$("inY").value=y;}$("kLbl").textContent=k;
+  const i=XY.get(x*1000+y);const cover=TOWERS.filter(t=>t.lvl>0&&(t.x-x-.5)**2+(t.y-y-.5)**2<=t.r*t.r&&diploOf(allyOfI(t.i))!=="our"&&diploOf(allyOfI(t.i))!=="ally");
+  const key=x+"|"+y+"|"+(i??"")+"|"+cover.map(t=>t.vid+":"+t.lvl).join(",")+"|"+(i!==undefined?JSON.stringify(manualOf(V.id[i])):"");if(key===infoKey)return;infoKey=key;
+  const byP=new Map();for(const t of cover)byP.set(V.p[t.i],(byP.get(V.p[t.i])||0)+1);
+  let cv_=byP.size?`<div class="t3">Pole v dosahu veží hráčov: ${[...byP].slice(0,3).map(([p,n])=>esc(PL[p][1])+(n>1?" ("+n+")":"")).join(", ")}${byP.size>3?" …":""}</div>`:"";
+  if(i!==undefined&&V.p[i]>=0){const allOwn=TOWERS.filter(t=>t.lvl>0&&V.p[t.i]===V.p[i]),own=allOwn.filter(t=>t.cat!==3),nM=allOwn.length-own.length;const prot=allOwn.filter(t=>(t.x-x-.5)**2+(t.y-y-.5)**2<=t.r*t.r);
+    cv_=`<div class="t3">Veže hráča: ${allOwn.length?(own.length?own.length+" (max úr. "+Math.max(...own.map(t=>t.lvl))+")":"žiadne isté")+(nM?" + "+nM+" možných":""):"žiadne známe"}${allOwn.length?" · dedinu kryje: "+prot.length:""}</div>`;}
+  if(i===undefined){$("info").innerHTML=`<div class="t1">${x}|${y} ${k} – prázdne pole</div>${cv_}`;placeStatus();return;}
+  const al=allyOfI(i),t=towerOf(i),a=AN[V.id[i]];
+  const pl=V.p[i]<0?"Barbarská dedina":`${esc(PL[V.p[i]][1])} (${PL[V.p[i]][3].toLocaleString("sk-SK")})${al?" - "+esc(allyTag(al)):""}`;
+  let tw="";
+  if(t&&t.lvl>0)tw=`<b style="background:${CATCOL[t.cat]}">Veža ${t.lvl}</b> dosah ${t.r} · ${CATNAME(t.cat)}`;
+  else if(t&&t.lvl===0)tw=`<b style="background:#555">Bez veže</b> (overené${t.manual&&t.manual.ver?" "+esc(t.manual.ver):""})`;
+  else if(a)tw=`Veža: neznáma (${a.c===4?"bez indícií":CAT[a.c].toLowerCase()})`;
+  $("info").innerHTML=`<div class="t1">${x}|${y} ${k} ${esc(V.name[i])} (${V.pts[i].toLocaleString("sk-SK")})</div><div class="t2">${pl}</div>${tw?`<div class="t3">${tw}</div>`:""}${cv_}`;placeStatus();
+}
+function* manualEntries(){const sh=(ADM.enabled&&UI.editShared?DRAFT:SH).towers;for(const k in sh)if(!LOC.towers[k])yield [k,sh[k]];for(const k in LOC.towers)yield [k,LOC.towers[k]];}
+
+// ---------------- dotyk: posun, pinch, zotrvačnosť ----------------
+const P=new Map();let drag=null,pinch=null,moved=0,vel=[0,0],lastMove=0,inertia=0;
+function zoomAt(f,px,py){const [wx,wy]=s2w(px,py);view.s=Math.min(48,Math.max(1.2,view.s*f));const [nx,ny]=s2w(px,py);view.cx+=wx-nx;view.cy+=wy-ny;redraw();}
+cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);cancelAnimationFrame(inertia);moved=0;
+  if(P.size===1){drag={x:e.clientX,y:e.clientY,cx:view.cx,cy:view.cy,t:performance.now()};vel=[0,0];}
+  else if(P.size===2){const [a,b]=[...P.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),s:view.s,m:[(a[0]+b[0])/2,(a[1]+b[1])/2]};drag=null;moved=99;}});
+cv.addEventListener("pointermove",e=>{if(!P.has(e.pointerId))return;const prev=P.get(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pinch&&P.size===2){const [a,b]=[...P.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    view.cx-=(m[0]-pinch.m[0])/view.s;view.cy-=(m[1]-pinch.m[1])/view.s;pinch.m=m;zoomAt((pinch.s*d/pinch.d)/view.s,m[0],m[1]);return;}
+  if(drag){const now=performance.now(),dt=Math.max(1,now-lastMove);vel=[(e.clientX-prev[0])/dt,(e.clientY-prev[1])/dt];lastMove=now;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;moved=Math.max(moved,Math.abs(dx)+Math.abs(dy));view.cx=drag.cx-dx/view.s;view.cy=drag.cy-dy/view.s;redraw();}});
+function endP(e){const n=P.size;P.delete(e.pointerId);
+  if(n===1&&e.type==="pointerup"){if(moved<8)tap(e.clientX,e.clientY);else if(performance.now()-lastMove<60){let [vx,vy]=vel;const step=()=>{vx*=.92;vy*=.92;view.cx-=vx*16/view.s;view.cy-=vy*16/view.s;redraw();if(Math.abs(vx)+Math.abs(vy)>.02)inertia=requestAnimationFrame(step);};inertia=requestAnimationFrame(step);}}
+  if(P.size<2)pinch=null;if(P.size===1){const p=[...P.values()][0];drag={x:p[0],y:p[1],cx:view.cx,cy:view.cy};moved=99;}else if(!P.size)drag=null;}
+cv.addEventListener("pointerup",endP);cv.addEventListener("pointercancel",endP);
+cv.addEventListener("wheel",e=>{e.preventDefault();zoomAt(e.deltaY<0?1.2:1/1.2,e.clientX,e.clientY);},{passive:false});
+let lastTap=0;
+function tap(px,py){const [wx,wy]=s2w(px,py);const x=Math.floor(wx),y=Math.floor(wy);let i=XY.get(x*1000+y);
+  if(i===undefined&&view.s<6){let best=1e9;for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const j=XY.get((x+dx)*1000+y+dy);if(j!==undefined){const d=Math.hypot(V.x[j]+.5-wx,V.y[j]+.5-wy);if(d<best){best=d;i=j;}}}}
+  const now=performance.now();if(i===undefined&&now-lastTap<300){zoomAt(1.8,px,py);}lastTap=now;
+  if(ROUTE.pick){if(i===undefined)return;routePick(i);return;}
+  if(i===undefined){UI.sel=null;redraw();return;}selectVillage(i);}
+
+// ---------------- spodný panel ----------------
+const sheet=$("sheet");
+new MutationObserver(()=>{if(W){computeCenter();redraw();}document.body.classList.toggle("sheetClosed",sheet.classList.contains("closed"));document.body.classList.toggle("sheetFull",sheet.classList.contains("full")&&!sheet.classList.contains("closed"));}).observe(sheet,{attributes:true,attributeFilter:["class"]});
+function openSheet(p,full){showPane(p);sheet.classList.remove("closed");document.body.classList.remove("sheetClosed");if(full)sheet.classList.add("full");}
+function closeSheet(){sheet.classList.add("closed");sheet.classList.remove("full");document.body.classList.add("sheetClosed");}
+function showPane(p){document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.p===p));document.querySelectorAll(".pane").forEach(x=>x.classList.toggle("on",x.id===p));UI.pane=p;RENDER[p]&&RENDER[p]();}
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{if(UI.pane===b.dataset.p&&!sheet.classList.contains("closed")){sheet.classList.toggle("full");}else openSheet(b.dataset.p);});
+$("bMenu").onclick=()=>{if(sheet.classList.contains("closed"))openSheet(UI.pane||"pLayers");else closeSheet();};
+$("bLayersQuick").onclick=()=>{if(!sheet.classList.contains("closed")&&UI.pane==="pLayers")closeSheet();else openSheet("pLayers");};
+{let sy=null,sh0=0;const g=$("grab");
+ g.addEventListener("pointerdown",e=>{sy=e.clientY;g.setPointerCapture(e.pointerId);});
+ g.addEventListener("pointerup",e=>{if(sy===null)return;const dy=e.clientY-sy;sy=null;if(Math.abs(dy)<10){sheet.classList.toggle("full");return;}
+   if(dy>60){if(sheet.classList.contains("full"))sheet.classList.remove("full");else closeSheet();}else if(dy<-60)sheet.classList.add("full");});}
+$("bIn").onclick=()=>zoomAt(1.5,CX,CY);$("bOut").onclick=()=>zoomAt(1/1.5,CX,CY);
+$("bHome").onclick=()=>{const t=ourTowers()[0];if(t){view.cx=t.x+.5;view.cy=t.y+.5;}else{view.cx=520;view.cy=569;}view.s=8;redraw();};
+$("bFull").onclick=()=>{const d=document;if(!d.fullscreenElement){(d.documentElement.requestFullscreen||d.documentElement.webkitRequestFullscreen||(()=>toast("Celá obrazovka nie je podporovaná – pridaj aplikáciu na plochu"))).call(d.documentElement);}else d.exitFullscreen();};
+
+// ---------------- vyhľadávanie ----------------
+const parseXY=s=>{const m=String(s).match(/(\d{3})\s*[|\/,;. ]\s*(\d{3})/);return m?[+m[1],+m[2]]:null;};
+function centerOn(i,zoom){view.cx=V.x[i]+.5;view.cy=V.y[i]+.5;if(zoom)view.s=Math.max(view.s,zoom);redraw();}
+$("bMode").onclick=()=>{UI.detail=!UI.detail;if(UI.detail){if(view.s<44)view.s=44;}else if(view.s>14)view.s=9;saveUI();setModeIcon();redraw();};
+$("info").onclick=()=>{const i=XY.get(Math.floor(view.cx)*1000+Math.floor(view.cy));if(i!==undefined)selectVillage(i);};
+function gotoXY(){const x=+$("inX").value,y=+$("inY").value;if(x>=0&&x<1000&&y>=0&&y<1000&&$("inX").value&&$("inY").value){view.cx=x+.5;view.cy=y+.5;if(view.s<8)view.s=12;infoKey="";redraw();}}
+for(const id of ["inX","inY"]){$(id).addEventListener("change",gotoXY);$(id).addEventListener("keydown",e=>{if(e.key==="Enter"){gotoXY();e.target.blur();}});
+  $(id).addEventListener("input",e=>{const v=e.target.value.replace(/\D/g,"");e.target.value=v;if(v.length===3){if(id==="inX"){$("inY").focus();$("inY").select();}else{gotoXY();e.target.blur();}}});
+  $(id).addEventListener("focus",e=>e.target.select());}
+$("bSearch").onclick=()=>{const w=$("searchWrap");w.classList.toggle("open");$("bSearch").classList.toggle("on",w.classList.contains("open"));if(w.classList.contains("open"))$("q").focus();computeCenter();redraw();};
+$("q").addEventListener("input",()=>{const q=$("q").value.trim(),sg=$("sugg");if(q.length<2){sg.style.display="none";return;}
+  const items=[];const c=parseXY(q);if(c){const i=XY.get(c[0]*1000+c[1]);items.push(i!==undefined?{t:`📍 ${coord(i)} ${V.name[i]}`,s:`${plName(i)} [${allyTag(allyOfI(i))}]`,f:()=>{selectVillage(i,12);}}:{t:`📍 ${c[0]}|${c[1]}`,s:"prázdne pole",f:()=>{view.cx=c[0]+.5;view.cy=c[1]+.5;view.s=12;redraw();}});}
+  const ql=q.toLowerCase();
+  for(const a in ALLY){if(items.length>9)break;if(ALLY[a][0].toLowerCase().includes(ql)||ALLY[a][1].toLowerCase().includes(ql))items.push({t:`🛡 ${ALLY[a][0]} [${ALLY[a][1]}]`,s:GROUPS[diploOf(+a)][0],f:()=>setTribe(+a)});}
+  for(let k=0;k<PL.length&&items.length<12;k++)if(PL[k][1].toLowerCase().includes(ql))items.push({t:`👤 ${PL[k][1]}`,s:`[${allyTag(PL[k][2])}]`,f:()=>setPlayer(k)});
+  sg.innerHTML="";for(const it of items){const d=document.createElement("div");d.innerHTML=`${esc(it.t)} <small>${esc(it.s)}</small>`;d.onclick=()=>{sg.style.display="none";$("q").blur();$("searchWrap").classList.remove("open");$("bSearch").classList.remove("on");computeCenter();it.f();};sg.appendChild(d);}
+  sg.style.display=items.length?"block":"none";});
+$("q").addEventListener("keydown",e=>{if(e.key==="Enter"){const f=$("sugg").firstChild;if(f)f.click();}});
+$("qClear").onclick=()=>{$("q").value="";$("sugg").style.display="none";setPlayer(null);setTribe(0);};
+function setPlayer(k){UI.selPlayer=k;covDirty=true;if(k!==null){UI.layers.playerTowers=true;const xs=[],ys=[];for(let i=0;i<N;i++)if(V.p[i]===k){xs.push(V.x[i]);ys.push(V.y[i]);}
+  if(xs.length){view.cx=(Math.min(...xs)+Math.max(...xs))/2+.5;view.cy=(Math.min(...ys)+Math.max(...ys))/2+.5;view.s=Math.max(2,Math.min(20,Math.min(W/(Math.max(...xs)-Math.min(...xs)+14),H/(Math.max(...ys)-Math.min(...ys)+14))));}
+  const n=TOWERS.filter(t=>V.p[t.i]===k).length;toast(`${PL[k][1]}: ${xs.length} dedín, veží: ${n}`);$("q").value=PL[k][1];}
+  status();saveUI();redraw();}
+function setTribe(a){UI.selTribe=a||0;if(a){$("q").value=ALLY[a][0];toast(`${ALLY[a][0]}: zvýraznený kmeň`);}status();saveUI();covDirty=true;redraw();}
+function status(){setTimeout(placeStatus,0);const p=[];if(playerMode()&&UI.layers&&UI.layers.towers){const tp=targetP();if(tp===null)p.push("🗼 ťukni na dedinu – zobrazia sa veže jej hráča");else{const n=TOWERS.filter(towerVisible).length;p.push(`🗼 veže hráča ${PL[tp][1]}: ${n}`);}}if(UI.selPlayer!==null)p.push("👤 "+PL[UI.selPlayer][1]);if(UI.selTribe)p.push("🛡 "+ALLY[UI.selTribe][1]);if(ROUTE.pick)p.push(ROUTE.pick===1?"➹ vyber štart":"➹ vyber cieľ");if(ADM.enabled&&UI.editShared)p.push("✎ ADMIN – spoločné údaje");$("status").textContent=p.join(" · ");$("status").style.display=p.length?"block":"none";}
+
+// ---------------- detail dediny ----------------
+const RENDER={};
+function selectVillage(i,zoom){UI.sel=i;covDirty=true;if(zoom)centerOn(i,zoom);openSheet("pDetail");status();redraw();}
+RENDER.pDetail=()=>{const el=$("pDetail"),i=UI.sel;if(i===null||i===undefined){el.innerHTML='<p class="muted">Ťukni na dedinu na mape.</p>';return;}
+  const vid=V.id[i],a=AN[vid],t=towerOf(i),m=manualOf(vid),al=allyOfI(i),g=diploOf(al);
+  let lvlTxt="neznáma",conf="–";
+  if(t){lvlTxt=t.lvl===0?"0 – bez veže":`${t.lvl}`;conf=`<span class="chip" style="background:${CATCOL[t.cat]}">${CATNAME(t.cat)}</span>`;}
+  else if(a)conf=`<span class="chip" style="background:${CATCOL[a.c]}">${CAT[a.c]}</span>`;
+  let h=`<h2>${esc(V.name[i])} <span class="muted">(${coord(i)})</span></h2>
+  <div class="kv"><b>Hráč</b><span>${esc(plName(i))}${V.p[i]>=0?` <a href="#" id="dPl">zvýrazniť</a>`:""}</span>
+  <b>Kmeň</b><span><span class="chip" style="background:${colorOfAlly(al)}">${esc(allyTag(al))}</span> ${esc(allyName(al))} · ${GROUPS[g][0]}</span>
+  <b>Body</b><span>${V.pts[i].toLocaleString("sk-SK")}</span>
+  <b>Veža</b><span><b style="color:var(--acc);font-size:18px">${lvlTxt}</b>${t&&t.r?` · dosah ${t.r} polí`:""}</span>
+  <b>Istota</b><span>${conf}${a&&a.p?` <small>p=${a.p}</small>`:""}</span>
+  <b>Overené</b><span>${m&&m.ver?esc(m.ver):"–"}${m?` <small>(${m.src==="local"?"moje lokálne":"spoločné"})</small>`:""}</span>
+  ${m&&m.note?`<b>Poznámka</b><span>${esc(m.note)}</span>`:""}</div>`;
+  if(t&&t.auto&&t.manual&&t.auto.l&&t.manual.lvl!==t.auto.l)h+=`<div class="muted">Automatický odhad: úr. ${t.auto.l} (${CAT[t.auto.c]}) – manuálny údaj má prednosť.</div>`;
+  const st=staleness(i,m);if(st.length)h+=`<div class="warn">⚠ Možné zastaranie: ${st.map(esc).join("; ")}</div>`;
+  if(!t&&a&&a.c===4)h+=`<div class="muted">Bez indícií neznamená, že veža neexistuje – stav je neznámy.</div>`;
+  // editor
+  const cur=m&&m.lvl!==undefined?m.lvl:null;
+  h+=`<h3>Strážna veža – manuálny údaj ${ADM.enabled&&UI.editShared?"<span class='chip' style='background:#8b2d05'>SPOLOČNÉ</span>":"<span class='chip' style='background:#6d5530'>MOJE</span>"}</h3>
+  <div class="lvlbox"><button id="lvMinus">−</button><div class="v" id="lvVal">${cur===null?"?":cur}<small id="lvTxt">${cur===null?"neznáma":cur===0?"bez veže":"dosah "+RANGE[cur-1]+" polí"}</small></div><button id="lvPlus">+</button></div>
+  <div class="row"><button class="btn sec" id="lvUnknown">? neznáma</button><button class="btn sec" id="lv0">0 – bez veže</button><button class="btn sec" id="lv20">20</button></div>
+  <div class="seg" style="margin-top:8px"><button id="stC" class="${!m||m.st==="c"?"on":""}">✔ Potvrdená</button><button id="stE" class="${m&&m.st==="e"?"on":""}">≈ Odhad</button></div>
+  <div class="row" style="margin-top:8px"><input type="date" id="edVer" value="${esc(m&&m.ver||todayISO())}"><input type="text" id="edNote" maxlength="120" placeholder="poznámka" value="${esc(m&&m.note||"")}"></div>
+  <div class="row" style="margin-top:8px"><button class="btn" id="edSave">Uložiť</button><button class="btn red" id="edDel" ${m&&(m.src==="local"||(ADM.enabled&&UI.editShared))?"":"disabled"}>Odstrániť záznam</button></div>
+  <div class="links"><a href="${D.meta.world}/game.php?screen=info_village&id=${vid}" target="_blank" rel="noopener">▶ V hre</a><a href="${D.meta.ds}/village/${vid}" target="_blank" rel="noopener">DS-Ultimate</a><a href="#" id="dRoute">➹ Trasa</a></div>`;
+  if(a){h+=`<details id="dHist"><summary>História bodov a dôkazy</summary>
+    ${a.h&&a.h.length>1?'<svg id="chart"></svg><div class="muted">Body = dokončenie úrovne veže (oranžová = jedinečný prírastok). Prerušovaná čiara = dobytie.</div>':'<p class="muted">História nie je k dispozícii.</p>'}
+    <h3>Dôkazy</h3>${(a.ev||[]).map(e=>`<div class="ev">${esc(e)}</div>`).join("")||'<p class="muted">–</p>'}
+    <h3>Alternatívne vysvetlenia</h3>${(a.ax||[]).map(e=>`<div class="ev">${esc(e)}</div>`).join("")||'<p class="muted">–</p>'}
+    ${a.cq&&a.cq.length?`<h3>Zmeny vlastníka</h3>`+a.cq.map(c=>`<div class="ev">${fmt(c[0])}: ${esc(pidName(c[1]))} → ${esc(pidName(c[2]))}</div>`).join(""):""}
+    <div class="muted">Vzdialenosť k našej dedine: ${a.d} polí · metóda: ${esc(a.m||"–")} · simulácií: ${a.n||0}</div></details>`;}
+  el.innerHTML=h;
+  if($("dPl"))$("dPl").onclick=e=>{e.preventDefault();setPlayer(V.p[i]);};
+  $("dRoute").onclick=e=>{e.preventDefault();ROUTE.a=i;ROUTE.b=null;ROUTE.pick=2;closeSheet();hint("Ťukni na cieľovú dedinu");status();redraw();};
+  if($("dHist"))$("dHist").addEventListener("toggle",()=>{if($("dHist").open&&$("chart"))drawChart($("chart"),a);});
+  // editor správanie – okamžité prekreslenie
+  let lv=cur,stv=m?m.st:"c";
+  const apply=(persist)=>{$("lvVal").firstChild.nodeValue=lv===null?"?":lv;$("lvTxt").textContent=lv===null?"neznáma":lv===0?"bez veže":"dosah "+RANGE[lv-1]+" polí";
+    const L=editLayer();const prev=L.towers[vid]||{};
+    L.towers[vid]={...prev,lvl:lv,st:stv,note:$("edNote").value.trim(),ver:$("edVer").value,own:V.p[i]>=0?PL[V.p[i]][0]:0,ts:Date.now()};
+    if(persist){(L===DRAFT?saveDraft:saveLocal)();}rebuildTowers();redraw();};
+  $("lvMinus").onclick=()=>{lv=lv===null?0:Math.max(0,lv-1);apply(true);};
+  $("lvPlus").onclick=()=>{lv=lv===null?1:Math.min(20,lv+1);apply(true);};
+  $("lvUnknown").onclick=()=>{lv=null;apply(true);};$("lv0").onclick=()=>{lv=0;apply(true);};$("lv20").onclick=()=>{lv=20;apply(true);};
+  $("stC").onclick=()=>{stv="c";$("stC").classList.add("on");$("stE").classList.remove("on");apply(true);};
+  $("stE").onclick=()=>{stv="e";$("stE").classList.add("on");$("stC").classList.remove("on");apply(true);};
+  $("edSave").onclick=()=>{apply(true);toast("Uložené");RENDER.pDetail();};
+  $("edDel").onclick=()=>{const L=editLayer();delete L.towers[vid];(L===DRAFT?saveDraft:saveLocal)();rebuildTowers();redraw();RENDER.pDetail();toast("Záznam odstránený");};
+};
+const pidName=id=>{if(!id)return "barbar";const k=PID2IDX.get(id);return k===undefined?"#"+id:PL[k][1];};
+function drawChart(svg,a){
+  const pts=a.h,w=svg.getBoundingClientRect().width||330,h=200,m={l:44,r:8,t:12,b:26};
+  const t0=pts[0][0],t1=pts[pts.length-1][0],pmax=Math.max(...pts.map(p=>p[1]))*1.06||1;
+  const X=t=>m.l+(t-t0)/(t1-t0||1)*(w-m.l-m.r),Y=p=>h-m.b-(p/pmax)*(h-m.t-m.b);
+  let s="";for(let k=0;k<=4;k++){const p=pmax*k/4;s+=`<line x1="${m.l}" x2="${w-m.r}" y1="${Y(p)}" y2="${Y(p)}" stroke="#eadbb8"/><text x="${m.l-4}" y="${Y(p)+4}" font-size="10" text-anchor="end" fill="#6d5530">${Math.round(p)}</text>`;}
+  for(let k=0;k<=3;k++){const t=t0+(t1-t0)*k/3;s+=`<text x="${X(t)}" y="${h-8}" font-size="10" text-anchor="middle" fill="#6d5530">${fD.format(new Date(t*1000))}</text>`;}
+  for(const c of a.cq||[])if(c[0]>=t0&&c[0]<=t1)s+=`<line x1="${X(c[0])}" x2="${X(c[0])}" y1="${m.t}" y2="${h-m.b}" stroke="#333" stroke-dasharray="4 3"/>`;
+  let d="";pts.forEach((p,k)=>{d+=k?`H${X(p[0]).toFixed(1)}V${Y(p[1]).toFixed(1)}`:`M${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`;});
+  s+=`<path d="${d}" fill="none" stroke="#8b2d05" stroke-width="1.8"/>`;
+  const near=t=>{let b=pts[0];for(const p of pts)if(Math.abs(p[0]-t)<Math.abs(b[0]-t))b=p;return b[1];};
+  for(const lm of a.lm||[]){const x=X(lm[1]),y=Y(near(lm[1]));s+=`<circle cx="${x}" cy="${y}" r="5" fill="${lm[2]?"#ff6d00":"#ffc400"}" stroke="#000"/><text x="${x}" y="${y-8}" font-size="10" text-anchor="middle">${lm[0]}</text>`;}
+  s+=`<line id="chx" y1="${m.t}" y2="${h-m.b}" stroke="#000" opacity="0"/><text id="cht" x="${m.l+4}" y="${m.t+10}" font-size="11"></text>`;
+  svg.setAttribute("viewBox",`0 0 ${w} ${h}`);svg.innerHTML=s;
+  const mv=e=>{const rr=svg.getBoundingClientRect(),px=(e.clientX-rr.left)*w/rr.width,t=t0+(px-m.l)/(w-m.l-m.r)*(t1-t0);let k=0;for(let j=0;j<pts.length;j++)if(pts[j][0]<=t)k=j;
+    const p=pts[k],pr=k?pts[k-1][1]:p[1],l=svg.querySelector("#chx");l.setAttribute("x1",X(p[0]));l.setAttribute("x2",X(p[0]));l.setAttribute("opacity",.5);svg.querySelector("#cht").textContent=`${fmt(p[0])}  ${p[1]} b. (${p[1]-pr>=0?"+":""}${p[1]-pr})`;};
+  svg.addEventListener("pointermove",mv);svg.addEventListener("pointerdown",mv);
+}
+
+// ---------------- vrstvy ----------------
+const LAYERS=[["towers","Zobraziť veže"],["c0","Potvrdené veže",CATCOL[0]],["c1","Veľmi pravdepodobné",CATCOL[1]],["c2","Pravdepodobné",CATCOL[2]],["c3","Možné (slabý signál)",CATCOL[3]],["c6","Manuálne odhady",CATCOL[6]],["ourTowers","Naše veže","#1a3cff"],["allyTowers","Spojenecké a naše (manuálne)","#00c8ff"],["playerTowers","Veže vybraného hráča","#ffffff"],["onlyPlayer","Iba vybraný hráč"],["onlyTribe","Iba vybraný kmeň"],["ranges","Kruhy dosahu"],["overlap","Prekrytie viacerých veží","#ff7000"],["uncovered","Bez známeho pokrytia","#ffeb3b"]];
+RENDER.pLayers=()=>{const L=UI.layers;let h=`<h2>Vrstvy</h2>
+  <div class="seg"><button id="tmP" class="${playerMode()?"on":""}">🗼 Veže vybraného hráča</button><button id="tmA" class="${!playerMode()?"on":""}">Všetky veže</button></div>
+  <p class="muted">Strážna veža odhalí iba útoky na dediny <b>svojho majiteľa</b> – veže kmeňa sa nesčítavajú. Preto sa predvolene zobrazia iba veže hráča, ktorého dedinu ťukneš (alebo vyhľadáš cez 🔍).</p>`;
+  for(const [k,n,c] of LAYERS)h+=`<label class="tog"><input type="checkbox" data-l="${k}" ${L[k]?"checked":""}>${c?`<span class="sw" style="background:${c}"></span>`:""}${n}</label>`;
+  h+=`<label class="tog">Polomer pásma „bez pokrytia“: <input type="number" id="uncR" min="1" max="15" value="${UI.uncR||5}" style="max-width:90px"> polí</label>
+  <p class="muted">„Bez známeho pokrytia“ = polia do ${UI.uncR||5} polí od nepriateľských dedín, ktoré nepokrýva žiadna známa ani odhadovaná veža. <b>Nie je to zaručene bezpečná oblasť</b> – veža môže byť neodhalená.</p>
+  <h3>Vybraný hráč / kmeň</h3><p>${UI.selPlayer!==null?"👤 "+esc(PL[UI.selPlayer][1]):"žiadny hráč"} · ${UI.selTribe?"🛡 "+esc(ALLY[UI.selTribe][0]):"žiadny kmeň"}</p>
+  <div class="row"><button class="btn sec" id="clrSel">Zrušiť výber</button></div>
+  <h3>Legenda</h3>${Object.keys(GROUPS).map(g=>`<span class="chip" style="background:${groupColor(g)};margin:2px">${GROUPS[g][0]}</span>`).join("")}`;
+  $("pLayers").innerHTML=h;
+  $("tmP").onclick=()=>{UI.towerMode="player";saveUI();covDirty=true;status();redraw();RENDER.pLayers();};
+  $("tmA").onclick=()=>{UI.towerMode="all";saveUI();covDirty=true;status();redraw();RENDER.pLayers();};
+  $("pLayers").querySelectorAll("input[data-l]").forEach(x=>x.onchange=()=>{UI.layers[x.dataset.l]=x.checked;covDirty=true;saveUI();redraw();});
+  $("uncR").onchange=()=>{UI.uncR=Math.max(1,Math.min(15,+$("uncR").value||5));covDirty=true;saveUI();redraw();RENDER.pLayers();};
+  $("clrSel").onclick=()=>{setPlayer(null);setTribe(0);$("q").value="";RENDER.pLayers();};
+};
+
+// ---------------- zoznam veží ----------------
+RENDER.pTowers=()=>{const vis=TOWERS.filter(towerVisible).sort((a,b)=>a.cat-b.cat||b.lvl-a.lvl);
+  let h=`<h2>Veže (${vis.length})</h2><p class="muted">Podľa aktuálnych vrstiev. Ťukni na riadok.</p><table><tr><th>Súr.</th><th>Hráč</th><th>Úr.</th><th>Istota</th></tr>`;
+  h+=vis.slice(0,400).map(t=>`<tr class="click" data-i="${t.i}"><td>${coord(t.i)}</td><td>${esc(plName(t.i))} <small>[${esc(allyTag(allyOfI(t.i)))}]</small></td><td><b>${t.lvl}</b></td><td><span class="chip" style="background:${CATCOL[t.cat]}">${CATNAME(t.cat)}</span></td></tr>`).join("")+"</table>";
+  $("pTowers").innerHTML=h;$("pTowers").querySelectorAll("tr[data-i]").forEach(r=>r.onclick=()=>selectVillage(+r.dataset.i,12));};
+
+// ---------------- naše veže + simulátor ----------------
+function ourTowers(){const src=(LOC.our&&LOC.our.length?LOC.our:null)||(ADM.enabled&&UI.editShared&&DRAFT.our)||SH.our||D.our;return src;}
+function setOur(list){if(ADM.enabled&&UI.editShared){DRAFT.our=list;saveDraft();}else{LOC.our=list;saveLocal();}}
+let ROUTESET=null;
+function buildRouteSet(){ // trasy zo Syčákov a Buriny do mojich dedín
+  const my=[];for(let i=0;i<N;i++)if(V.p[i]===MY_PIDX)my.push(i);
+  const en=[];for(let i=0;i<N;i++){const g=diploOf(allyOfI(i));if(g==="sycaci"||g==="burina")en.push(i);}
+  const R=[],maxD=UI.simMaxD||40;for(const a of en)for(const b of my){const dx=V.x[b]-V.x[a],dy=V.y[b]-V.y[a],L=Math.hypot(dx,dy);if(L<=maxD)R.push([V.x[a]+.5,V.y[a]+.5,dx,dy,L]);}
+  ROUTESET={R,my:my.length,en:en.length};}
+function simRoutes(towers,unitMin){ // vráti pokrytie a varovanie
+  if(!ROUTESET)buildRouteSet();const R=ROUTESET.R;let det=0;const warn=[];
+  for(const r of R){let best=1;for(const t of towers){const fx=r[0]-t.cx,fy=r[1]-t.cy,A=r[2]*r[2]+r[3]*r[3],B=2*(fx*r[2]+fy*r[3]),C=fx*fx+fy*fy-t.r*t.r,disc=B*B-4*A*C;if(disc<0)continue;const sq=Math.sqrt(disc),t1=(-B-sq)/(2*A),t2=(-B+sq)/(2*A);if(t2<0||t1>1)continue;best=Math.min(best,Math.max(0,t1));}
+    if(best<1){det++;warn.push((1-best)*r[4]*unitMin*60);}else warn.push(0);}
+  warn.sort((a,b)=>a-b);return {n:R.length,cov:R.length?det/R.length:0,med:warn.length?warn[Math.floor(warn.length/2)]:0,mean:warn.reduce((s,x)=>s+x,0)/(warn.length||1)};}
+RENDER.pOur=()=>{const list=ourTowers().map(t=>({...t}));const unit=D.meta.units.ram;
+  let h=`<h2>Naše strážne veže</h2>`;
+  list.forEach((t,k)=>{h+=`<div style="border-bottom:1px solid var(--line);padding:8px 0"><b>${esc(t.id||"")}</b> (${t.x}|${t.y}) ${t.planned?"<span class='chip' style='background:#4fc3f7'>plánovaná</span>":""}
+   <div class="lvlbox"><button data-k="${k}" class="om">−</button><div class="v">${t.level}<small>${t.level?"dosah "+RANGE[t.level-1]+" polí":"bez veže"}</small></div><button data-k="${k}" class="op">+</button></div>
+   <div class="row"><button class="btn sec ot" data-k="${k}">${t.planned?"Označiť ako postavenú":"Označiť ako plánovanú"}</button><button class="btn red od" data-k="${k}">Odstrániť</button></div></div>`;});
+  h+=`<div class="row" style="margin-top:8px"><button class="btn" id="oAdd" ${UI.sel===null?"disabled":""}>+ Pridať vežu vo vybranej dedine</button></div>
+  <h3>Pokrytie trás útokov</h3><div id="simOut" class="muted">počítam…</div>
+  <label class="tog">Max. dĺžka trasy <input type="number" id="simD" value="${UI.simMaxD||40}" min="5" max="80" style="max-width:90px"> polí</label>
+  <label class="tog">Moje dediny = hráč <input type="text" id="myP" value="${esc(UI.myPlayer||D.meta.myPlayer)}" style="max-width:190px"></label>
+  ${D.sim?`<h3>Porovnanie kombinácií 004 + 010 (výpočet pri aktualizácii)</h3><table><tr><th>004+010</th><th>Odhalené trasy</th><th>Medián varovania*</th></tr>${D.sim.combos.map(c=>`<tr><td>${c.a} + ${c.b}</td><td>${(c.cov*100).toFixed(1)} %</td><td>${fmtDur(c.med)}</td></tr>`).join("")}</table>
+  <p class="muted">* baranidlo/katapult (${unit.toFixed(2)} min/pole na SK106); trasy zo Syčákov a Buriny do dedín hráča ${esc(D.meta.myPlayer)} do ${D.sim.maxD} polí (${D.sim.n} trás).</p>
+  <h3>Návrh tretej veže (úr. 20, pri 004=20 a 010=20)</h3><table><tr><th>Dedina</th><th>Odhalené</th><th>Medián</th></tr>${D.sim.third.map(c=>`<tr class="click" data-xy="${c.x}|${c.y}"><td>${c.x}|${c.y} ${esc(c.name)}</td><td>${(c.cov*100).toFixed(1)} %</td><td>${fmtDur(c.med)}</td></tr>`).join("")}</table>
+  <p class="muted">${esc(D.sim.note||"")}</p>`:""}`;
+  $("pOur").innerHTML=h;
+  const upd=f=>{const l=ourTowers().map(t=>({...t}));f(l);setOur(l);redraw();RENDER.pOur();};
+  $("pOur").querySelectorAll(".om").forEach(b=>b.onclick=()=>upd(l=>{l[+b.dataset.k].level=Math.max(0,l[+b.dataset.k].level-1);}));
+  $("pOur").querySelectorAll(".op").forEach(b=>b.onclick=()=>upd(l=>{l[+b.dataset.k].level=Math.min(20,l[+b.dataset.k].level+1);}));
+  $("pOur").querySelectorAll(".ot").forEach(b=>b.onclick=()=>upd(l=>{l[+b.dataset.k].planned=!l[+b.dataset.k].planned;}));
+  $("pOur").querySelectorAll(".od").forEach(b=>b.onclick=()=>upd(l=>{l.splice(+b.dataset.k,1);}));
+  $("pOur").querySelectorAll("tr[data-xy]").forEach(r=>r.onclick=()=>{const [x,y]=r.dataset.xy.split("|").map(Number);const i=XY.get(x*1000+y);if(i!==undefined)selectVillage(i,10);});
+  $("oAdd").onclick=()=>{const i=UI.sel;if(i===null)return;upd(l=>l.push({id:V.name[i],x:V.x[i],y:V.y[i],level:20,planned:true}));};
+  $("simD").onchange=()=>{UI.simMaxD=+$("simD").value||40;saveUI();ROUTESET=null;RENDER.pOur();};
+  $("myP").onchange=()=>{UI.myPlayer=$("myP").value.trim();MY_PIDX=PL.findIndex(p=>p[1]===UI.myPlayer);computeColors();redraw();saveUI();ROUTESET=null;RENDER.pOur();};
+  setTimeout(()=>{const tw=list.filter(t=>t.level>0).map(t=>({cx:t.x+.5,cy:t.y+.5,r:RANGE[t.level-1]}));const r=simRoutes(tw,unit);
+    if($("simOut"))$("simOut").innerHTML=MY_PIDX<0?"Hráč sa nenašiel.":`Aktuálne nastavenie: odhalených <b>${(r.cov*100).toFixed(1)} %</b> z ${r.n} trás, medián varovania <b>${fmtDur(r.med)}</b>, priemer ${fmtDur(r.mean)} (baranidlo).`;},30);
+};
+
+// ---------------- trasa ----------------
+const ROUTE={a:null,b:null,pick:0,hits:[],det:null};
+function hint(t){const h=$("hint");h.textContent=t;h.style.display=t?"block":"none";}
+$("bRoute").onclick=()=>{if(ROUTE.pick){ROUTE.pick=0;hint("");$("bRoute").classList.remove("on");status();return;}ROUTE.a=null;ROUTE.b=null;ROUTE.hits=[];ROUTE.det=null;ROUTE.pick=1;$("bRoute").classList.add("on");closeSheet();hint("Ťukni na zdrojovú dedinu");status();redraw();};
+function routePick(i){if(ROUTE.pick===1){ROUTE.a=i;ROUTE.pick=2;hint("Ťukni na cieľovú dedinu");}else{ROUTE.b=i;ROUTE.pick=0;hint("");$("bRoute").classList.remove("on");calcRoute();openSheet("pRoute");}status();redraw();}
+function calcRoute(){if(ROUTE.a===null||ROUTE.b===null)return;
+  const ax=V.x[ROUTE.a]+.5,ay=V.y[ROUTE.a]+.5,dx=V.x[ROUTE.b]-V.x[ROUTE.a],dy=V.y[ROUTE.b]-V.y[ROUTE.a],L=Math.hypot(dx,dy);
+  const unit=UI.unit||"ram",mpf=D.meta.units[unit];const total=Math.round(L*mpf*60);
+  // útok odhalia iba veže MAJITEĽA CIEĽOVEJ DEDINY (veže kmeňa sa nesčítavajú)
+  const tgt=V.p[ROUTE.b];ROUTE.tgt=tgt;
+  const ourIds=new Set();for(const t of ourTowers()){const vi=XY.get(t.x*1000+t.y);if(vi!==undefined)ourIds.add(V.id[vi]);}
+  const towers=tgt<0?[]:TOWERS.filter(t=>t.lvl>0&&V.p[t.i]===tgt&&!ourIds.has(t.vid)&&(t.cat!==3||UI.layers.c3)).map(t=>({...t,conf:t.cat===0,side:"enemy"}));
+  for(const t of ourTowers()){const vi=XY.get(t.x*1000+t.y);if(t.level>0&&vi!==undefined&&V.p[vi]===tgt)towers.push({x:t.x+.5,y:t.y+.5,r:RANGE[t.level-1],lvl:t.level,conf:!t.planned,side:"our",name:t.id});}
+  const hits=[];for(const t of towers){const fx=ax-t.x,fy=ay-t.y,A=dx*dx+dy*dy,B=2*(fx*dx+fy*dy),C=fx*fx+fy*fy-t.r*t.r;if(A===0)continue;const disc=B*B-4*A*C;if(disc<0)continue;const sq=Math.sqrt(disc);let t1=(-B-sq)/(2*A),t2=(-B+sq)/(2*A);if(t2<0||t1>1)continue;t1=Math.max(0,t1);t2=Math.min(1,t2);hits.push({t,t1,t2,conf:t.conf,p1:[ax+dx*t1,ay+dy*t1],p2:[ax+dx*t2,ay+dy*t2]});}
+  hits.sort((p,q)=>p.t1-q.t1);ROUTE.hits=hits;
+  const firstOf=f=>{const h=hits.find(f);return h?{p:h.p1,t1:h.t1,left:Math.round((1-h.t1)*L*mpf*60),h}:null;};
+  ROUTE.det={c:firstOf(h=>h.conf),e:firstOf(h=>true)};ROUTE.L=L;ROUTE.total=total;RENDER.pRoute&&RENDER.pRoute();redraw();}
+RENDER.pRoute=()=>{const u=UI.unit||"ram";const UN={spy:"Špeh",light:"Ľahká jazda",marcher:"Jazdný lukostrelec",heavy:"Ťažká jazda",spear:"Kopijník",axe:"Sekerník",archer:"Lukostrelec",sword:"Šermiar",ram:"Baranidlo",catapult:"Katapult",knight:"Paladin",snob:"Šľachtic"};
+  let h=`<h2>Trasa útoku</h2><div class="row"><button class="btn" id="rPick">${ROUTE.pick?"Zrušiť výber":"Vybrať štart a cieľ na mape"}</button></div>
+  <label class="tog">Najpomalšia jednotka <select id="rUnit">${Object.keys(UN).filter(k=>D.meta.units[k]).map(k=>`<option value="${k}" ${k===u?"selected":""}>${UN[k]} – ${D.meta.units[k].toFixed(2)} min/pole</option>`).join("")}</select></label>
+  <label class="tog"><input type="checkbox" id="rOur" ${UI.routeOur!==false?"checked":""}> započítať aj naše veže</label>`;
+  if(ROUTE.a!==null&&ROUTE.b!==null){const d=ROUTE.det;
+    h+=`<div class="kv" style="margin-top:8px"><b>Zo</b><span>${coord(ROUTE.a)} ${esc(V.name[ROUTE.a])} (${esc(plName(ROUTE.a))})</span><b>Do</b><span>${coord(ROUTE.b)} ${esc(V.name[ROUTE.b])} (${esc(plName(ROUTE.b))})</span>
+    <b>Vzdialenosť</b><span>${ROUTE.L.toFixed(2)} polí</span><b>Čas pochodu</b><span><b>${fmtDur(ROUTE.total)}</b></span></div>`;
+    const tn=ROUTE.tgt>=0?esc(PL[ROUTE.tgt][1]):"barbar";
+    h+=`<p class="muted">Útok môžu odhaliť iba veže hráča <b>${tn}</b> (majiteľ cieľa) – veže ostatných hráčov kmeňa sa nepočítajú.</p>`;
+    h+=d.e?`<div class="warn">Odhalenie (vrátane odhadovaných veží): ${ (d.e.t1*ROUTE.L).toFixed(2)} polí od štartu – <b>${fmtDur(d.e.left)}</b> pred dopadom (${esc(d.e.h.t.side==="enemy"?coord(d.e.h.t.i):(d.e.h.t.name||""))}).</div>`:`<div class="ok">Trasa neprechádza dosahom žiadnej známej ani odhadovanej veže hráča ${tn} (to nezaručuje, že nebude odhalená – veža môže byť neodhalená).</div>`;
+    h+=d.c?`<div class="warn">Odhalenie iba potvrdenými vežami: <b>${fmtDur(d.c.left)}</b> pred dopadom.${d.e?` Rozdiel oproti odhadu: ${fmtDur(Math.abs(d.c.left-d.e.left))}.`:""}</div>`:(d.e?`<div class="muted">Potvrdené veže trasu nezachytia – odhalenie závisí iba od odhadovaných veží.</div>`:"");
+    h+=ROUTE.hits.length?`<table><tr><th>Veža</th><th>Úr./dosah</th><th>Vstup</th><th>Pred dopadom</th></tr>`+ROUTE.hits.map(x=>{const t=x.t;const nm=t.side==="enemy"?`${coord(t.i)} ${esc(plName(t.i))}`:`🟦 ${esc(t.name||"naša")}`;return `<tr><td>${nm}<br><span class="chip" style="background:${t.side==="enemy"?CATCOL[t.cat]:"#1a3cff"}">${t.side==="enemy"?CATNAME(t.cat):"naša"}</span></td><td>${t.lvl} / ${t.r}</td><td>${(x.p1[0]-.5).toFixed(1)}|${(x.p1[1]-.5).toFixed(1)}<br><small>${(x.t1*ROUTE.L).toFixed(2)} p.</small></td><td>${fmtDur((1-x.t1)*ROUTE.total)}</td></tr>`;}).join("")+"</table>":"";
+    h+=`<p class="muted">Výpočet podľa SK106: vzdialenosť = √(Δx²+Δy²), čas = vzdialenosť × rýchlosť najpomalšej jednotky (už zahŕňa rýchlosť sveta 1,5 a jednotiek 0,6). Odhalenie = okamih, keď príkaz vstúpi do kruhu dosahu veže.</p>`;}
+  else h+=`<p class="muted">Ťukni na „Vybrať…“ alebo na ➹ a potom na dve dediny.</p>`;
+  $("pRoute").innerHTML=h;
+  $("rPick").onclick=()=>$("bRoute").click();
+  $("rUnit").onchange=()=>{UI.unit=$("rUnit").value;saveUI();calcRoute();};
+  $("rOur").onchange=()=>{UI.routeOur=$("rOur").checked;saveUI();calcRoute();};
+};
+
+// ---------------- zdieľanie ----------------
+function exportJSON(obj,name){const blob=new Blob([JSON.stringify(obj,null,1)],{type:"application/json"});download(blob,name);}
+function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);}
+async function shareFile(blob,name,text){const f=new File([blob],name,{type:blob.type});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:"SK106 mapa veží",text});return;}catch(e){if(e.name==="AbortError")return;}}
+  download(blob,name);toast("Súbor stiahnutý – pošli ho napr. cez WhatsApp");}
+function mergedShared(includeLocal){const base=JSON.parse(JSON.stringify(ADM.enabled?DRAFT:SH));base.updated=new Date().toISOString();
+  if(includeLocal){for(const k in LOC.towers)base.towers[k]=LOC.towers[k];for(const k in (LOC.diplo||{}))base.diplo[k]=LOC.diplo[k];if(LOC.our&&LOC.our.length)base.our=LOC.our;}return base;}
+async function buildOfflineHTML(includeLocal){
+  let html=INITIAL_HTML;
+  if(ONLINE){toast("Pripravujem offline mapu…");const [page,data]=await Promise.all([fetch("offline_shell.html",{cache:"no-cache"}).then(r=>r.text()),fetch("data/sk106.json.gz.b64",{cache:"no-cache"}).then(r=>r.text())]);
+    html=page.replace("__SK106_DATA__",data.trim());}
+  const sh=JSON.stringify(mergedShared(includeLocal)).replace(/</g,"\\u003c");
+  html=html.replace(/(<script id="sk106-shared" type="application\/json">)[\s\S]*?(<\/script>)/,(m,a,b)=>a+sh+b);
+  if(!html.startsWith("<!DOCTYPE"))html="<!DOCTYPE html>\n"+html;
+  return new Blob([html],{type:"text/html"});}
+RENDER.pShare=()=>{let h=`<h2>Zdieľanie</h2>
+  <h3>Offline mapa pre ostatných</h3><p class="muted">Jeden HTML súbor so všetkými údajmi a s manuálne doplnenými vežami. Funguje bez internetu – stačí ho otvoriť v prehliadači.</p>
+  <label class="tog"><input type="checkbox" id="shLocal" checked> pridať aj moje lokálne záznamy</label>
+  <div class="row"><button class="btn" id="shOffline">📤 Zdieľať offline mapu</button></div>
+  ${ONLINE?`<h3>Odkaz na webovú aplikáciu</h3><div class="row"><button class="btn sec" id="shLink">🔗 Zdieľať odkaz</button></div>`:""}
+  <h3>Manuálne záznamy (JSON)</h3>
+  <div class="row"><button class="btn sec" id="exMine">Export mojich</button><button class="btn sec" id="exAll">Export všetkých</button></div>
+  <div class="row" style="margin-top:8px"><label class="btn sec" style="display:flex;align-items:center;justify-content:center">Import JSON<input type="file" id="imp" accept=".json,application/json" style="display:none"></label></div>
+  <p class="muted">Import sa pridá k <b>${ADM.enabled&&UI.editShared?"spoločným údajom (koncept administrátora)":"mojim lokálnym záznamom"}</b>. Spoločnú databázu nikdy neprepíše bežný hráč.</p>
+  <p class="muted">Moje lokálne záznamy: ${Object.keys(LOC.towers).length} · spoločné: ${Object.keys(SH.towers).length}${SH.updated?` (aktualizované ${esc(SH.updated.slice(0,16).replace("T"," "))})`:""}</p>`;
+  $("pShare").innerHTML=h;
+  $("shOffline").onclick=async()=>{try{const b=await buildOfflineHTML($("shLocal").checked);await shareFile(b,`SK106_mapa_${todayISO()}.html`,"SK106 – mapa strážnych veží (otvor v prehliadači)");}catch(e){toast("Chyba: "+e.message,4000);}};
+  if($("shLink"))$("shLink").onclick=async()=>{const url=location.href.split("#")[0].split("?")[0];if(navigator.share){try{await navigator.share({title:"SK106 mapa veží",url});}catch(e){}}else{await navigator.clipboard.writeText(url);toast("Odkaz skopírovaný");}};
+  $("exMine").onclick=()=>exportJSON({type:"sk106-manual",version:1,exported:new Date().toISOString(),towers:LOC.towers,diplo:LOC.diplo||{},our:LOC.our||null},`SK106_moje_veze_${todayISO()}.json`);
+  $("exAll").onclick=()=>exportJSON({type:"sk106-manual",version:1,exported:new Date().toISOString(),...mergedShared(true)},`SK106_vsetky_veze_${todayISO()}.json`);
+  $("imp").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);if(!j.towers)throw 0;const L=editLayer();let n=0;
+    for(const k in j.towers){const a=j.towers[k],b=L.towers[k];if(!b||(a.ts||0)>=(b.ts||0)){L.towers[k]=a;n++;}}
+    if(j.diplo){L.diplo=L.diplo||{};Object.assign(L.diplo,j.diplo);}if(j.our&&confirm("Prevziať aj naše veže zo súboru?"))L.our=j.our;
+    (L===DRAFT?saveDraft:saveLocal)();rebuildTowers();computeColors();redraw();toast(`Importovaných ${n} záznamov`);RENDER.pShare();}catch(err){toast("Neplatný súbor");}};r.readAsText(f);e.target.value="";};
+};
+
+// ---------------- nastavenia: diplomacia, admin ----------------
+RENDER.pSet=()=>{const ids=Object.keys(ALLY).map(Number).sort((a,b)=>{const o=["our","ally","sycaci","burina","enemy","neutral"];return o.indexOf(diploOf(a))-o.indexOf(diploOf(b))||ALLY[a][0].localeCompare(ALLY[b][0]);});
+  let h=`<h2>Nastavenia</h2><h3>Farby skupín</h3><div class="grid2">${Object.keys(GROUPS).map(g=>`<label class="tog"><input type="color" data-g="${g}" value="${groupColor(g)}" style="width:46px;height:36px"> ${GROUPS[g][0]}</label>`).join("")}</div>
+  <h3>Diplomacia kmeňov</h3><input type="text" id="dipQ" placeholder="filtrovať kmene"><div id="dipList"></div>
+  <h3>Administrátor spoločných údajov</h3>`;
+  if(!ADM.enabled)h+=`<p class="muted">Bežný hráč nič nastavovať nemusí. Administrátor zapne režim nižšie – kľúč sa ukladá iba v tomto zariadení, nikdy nie v súbore aplikácie.</p><button class="btn sec" id="admOn">Zapnúť režim administrátora</button>`;
+  else h+=`<div class="seg"><button id="edMine" class="${!UI.editShared?"on":""}">Upravujem: moje</button><button id="edShared" class="${UI.editShared?"on":""}">Upravujem: spoločné</button></div>
+   <label class="tog">GitHub repozitár (vlastník/názov)<input type="text" id="admRepo" value="${esc(ADM.repo||"")}" placeholder="meno/sk106-mapa"></label>
+   <label class="tog">Súbor v repozitári<input type="text" id="admPath" value="${esc(ADM.path||"web/shared/veze.json")}"></label>
+   <label class="tog">Vetva<input type="text" id="admBranch" value="${esc(ADM.branch||"main")}" style="max-width:120px"></label>
+   <label class="tog">Token (fine-grained, iba Contents: write)<input type="password" id="admTok" value="${ADM.token?"********":""}" placeholder="github_pat_…"></label>
+   <p class="muted">Koncept spoločných údajov: ${Object.keys(DRAFT.towers).length} veží. Publikovanie uloží súbor <code>${esc(ADM.path||"web/shared/veze.json")}</code> do repozitára; webová aplikácia sa do ~2 min. aktualizuje všetkým.</p>
+   <div class="row"><button class="btn" id="admPub">⬆ Publikovať spoločné údaje</button></div>
+   <div class="row" style="margin-top:8px"><button class="btn sec" id="admPull">Načítať aktuálne spoločné</button><button class="btn sec" id="admMerge">Presunúť moje lokálne do spoločných</button></div>
+   <div class="row" style="margin-top:8px"><button class="btn red" id="admOff">Vypnúť režim a zmazať token</button></div>`;
+  h+=`<h3>Údaje</h3><p class="muted">Verzia ${APP_VERSION} · export sveta: ${fmt(D.meta.exportTs)} · vygenerované ${esc(D.meta.generated)} · ${ONLINE?"online":"offline súbor"}</p>
+  <button class="btn red" id="resetLocal">Zmazať moje lokálne úpravy</button>`;
+  $("pSet").innerHTML=h;
+  const renderDip=()=>{const q=($("dipQ").value||"").toLowerCase();$("dipList").innerHTML=ids.filter(a=>!q||ALLY[a][0].toLowerCase().includes(q)||ALLY[a][1].toLowerCase().includes(q)).slice(0,60).map(a=>`<div class="dip"><span>${esc(ALLY[a][0])} <small>[${esc(ALLY[a][1])}]</small></span><select data-a="${a}">${Object.keys(GROUPS).filter(g=>g!=="barb"&&g!=="my").map(g=>`<option value="${g}" ${diploOf(a)===g?"selected":""}>${GROUPS[g][0]}</option>`).join("")}</select><input type="color" data-ac="${a}" value="${colorOfAlly(a)}"></div>`).join("");
+    $("dipList").querySelectorAll("select").forEach(s=>s.onchange=()=>{const L=editLayer();L.diplo=L.diplo||{};L.diplo[s.dataset.a]={...(L.diplo[s.dataset.a]||{}),group:s.value};delete L.diplo[s.dataset.a].color;(L===DRAFT?saveDraft:saveLocal)();computeColors();covDirty=true;ROUTESET=null;redraw();renderDip();});
+    $("dipList").querySelectorAll("input[data-ac]").forEach(c=>c.onchange=()=>{const L=editLayer();L.diplo=L.diplo||{};L.diplo[c.dataset.ac]={...(L.diplo[c.dataset.ac]||{group:diploOf(+c.dataset.ac)}),color:c.value};(L===DRAFT?saveDraft:saveLocal)();computeColors();redraw();});};
+  $("dipQ").oninput=renderDip;renderDip();
+  $("pSet").querySelectorAll("input[data-g]").forEach(c=>c.onchange=()=>{UI.groupColors=UI.groupColors||{};UI.groupColors[c.dataset.g]=c.value;saveUI();computeColors();redraw();});
+  if($("admOn"))$("admOn").onclick=()=>{ADM={enabled:true,branch:"main"};saveLS(LS_ADMIN,ADM);DRAFT=JSON.parse(JSON.stringify(SH));saveDraft();RENDER.pSet();status();};
+  if(ADM.enabled){
+    $("edMine").onclick=()=>{UI.editShared=false;saveUI();rebuildTowers();redraw();status();RENDER.pSet();};
+    $("edShared").onclick=()=>{UI.editShared=true;saveUI();rebuildTowers();redraw();status();RENDER.pSet();};
+    $("admRepo").onchange=()=>{ADM.repo=$("admRepo").value.trim();saveLS(LS_ADMIN,ADM);};
+    $("admPath").onchange=()=>{ADM.path=$("admPath").value.trim()||"web/shared/veze.json";saveLS(LS_ADMIN,ADM);};
+    $("admBranch").onchange=()=>{ADM.branch=$("admBranch").value.trim()||"main";saveLS(LS_ADMIN,ADM);};
+    $("admTok").onchange=()=>{const v=$("admTok").value.trim();if(v&&!v.startsWith("***")){ADM.token=v;saveLS(LS_ADMIN,ADM);toast("Token uložený iba v tomto zariadení");}};
+    $("admPub").onclick=publishShared;
+    $("admPull").onclick=async()=>{try{const r=await fetch("shared/veze.json?t="+Date.now(),{cache:"no-store"});const j=await r.json();if(!confirm("Nahradiť koncept aktuálnymi spoločnými údajmi?"))return;DRAFT=j;saveDraft();rebuildTowers();redraw();RENDER.pSet();toast("Načítané");}catch(e){toast("Nedá sa načítať (offline súbor?)");}};
+    $("admMerge").onclick=()=>{const n=Object.keys(LOC.towers).length;if(!n){toast("Žiadne lokálne záznamy");return;}if(!confirm(`Presunúť ${n} lokálnych záznamov do spoločných?`))return;Object.assign(DRAFT.towers,LOC.towers);LOC.towers={};saveLocal();saveDraft();rebuildTowers();redraw();RENDER.pSet();};
+    $("admOff").onclick=()=>{if(!confirm("Vypnúť režim administrátora a zmazať token z tohto zariadenia?"))return;ADM={enabled:false};saveLS(LS_ADMIN,ADM);UI.editShared=false;saveUI();rebuildTowers();redraw();RENDER.pSet();status();};
+  }
+  $("resetLocal").onclick=()=>{if(!confirm("Zmazať všetky moje lokálne veže, diplomaciu a naše veže v tomto zariadení?"))return;LOC={towers:{},diplo:{},our:null};saveLocal();rebuildTowers();computeColors();redraw();RENDER.pSet();};
+};
+async function publishShared(){
+  if(!ADM.repo||!ADM.token){toast("Vyplň repozitár a token");return;}
+  const path=ADM.path||"web/shared/veze.json",api=`https://api.github.com/repos/${ADM.repo}/contents/${path}`;
+  const body={...DRAFT,version:1,updated:new Date().toISOString()};
+  const json=JSON.stringify(body,null,1);const b64=btoa(unescape(encodeURIComponent(json)));
+  const hd={"Authorization":"Bearer "+ADM.token,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};
+  try{let sha;const g=await fetch(api+"?ref="+encodeURIComponent(ADM.branch||"main"),{headers:hd,cache:"no-store"});if(g.ok)sha=(await g.json()).sha;else if(g.status!==404)throw new Error("GitHub "+g.status);
+    const p=await fetch(api,{method:"PUT",headers:{...hd,"Content-Type":"application/json"},body:JSON.stringify({message:`Aktualizácia spoločných veží (${Object.keys(body.towers).length})`,content:b64,branch:ADM.branch||"main",...(sha?{sha}:{})})});
+    if(!p.ok)throw new Error("GitHub "+p.status+" "+((await p.json().catch(()=>({}))).message||""));
+    DRAFT=body;saveDraft();SH=JSON.parse(json);toast("Publikované – ostatní uvidia zmeny po obnovení stránky (~2 min.)",4000);}
+  catch(e){toast("Publikovanie zlyhalo: "+e.message,5000);}}
+
+// ---------------- štart ----------------
+(async()=>{
+  try{
+    const shared=await loadAll();
+    UI=loadLS(LS_UI,null)||{};UI.layers=Object.assign({towers:true,c0:true,c1:true,c2:true,c3:false,c6:true,ourTowers:true,allyTowers:true,playerTowers:true,onlyPlayer:false,onlyTribe:false,ranges:true,overlap:false,uncovered:false},UI.layers||{});
+    UI.sel=null;UI.selPlayer=UI.selPlayer??null;UI.selTribe=UI.selTribe||0;UI.pane=UI.pane||"pLayers";
+    LOC=loadLS(LS_LOCAL,{towers:{},diplo:{},our:null});LOC.towers=LOC.towers||{};
+    ADM=loadLS(LS_ADMIN,{enabled:false});SH=shared;SH.towers=SH.towers||{};SH.diplo=SH.diplo||{};
+    DRAFT=loadLS(LS_DRAFT,null)||JSON.parse(JSON.stringify(SH));DRAFT.towers=DRAFT.towers||{};
+    prepare();computeColors();rebuildTowers();setModeIcon();
+    if(UI.selPlayer!==null&&!PL[UI.selPlayer])UI.selPlayer=null;
+    resize();$("bHome").click();$("loading").style.display="none";status();document.body.classList.add("sheetClosed");
+    if(ONLINE&&"serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+  }catch(e){$("loadMsg").textContent="Chyba: "+e.message;console.error(e);}
+})();
+addEventListener("resize",()=>{resize();});
+addEventListener("orientationchange",()=>setTimeout(resize,200));
+</script>
+</body>
+</html>
